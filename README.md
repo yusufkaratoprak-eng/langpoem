@@ -93,7 +93,7 @@ langpoem/
 ├── langpoem/
 │   ├── components.py         # Ollama (model + base_url from .env), SQLiteMemory
 │   ├── dashboard.py          # rich-based terminal dashboard
-│   ├── service.py            # transport-agnostic entry point: parses "?operationid : <id>, <prompt>", runs the agent
+│   ├── service.py            # transport-agnostic entry point: accepts only "?operationid: <id>, <prompt>", runs the agent
 │   ├── server.py             # MCP server (/mcp) + REST API (/run, /tickets, /health) in one process
 │   └── agents/
 │       ├── appinsight_agent.py   # LangGraph StateGraph: extract_filters -> find_error -> open_ticket
@@ -177,30 +177,37 @@ make example   # examples/log_agent.py: the fluent-builder example, prints filte
 | MCP (streamable HTTP) | `http://127.0.0.1:8000/mcp` | tool `run_agent(text)`, prompt `operationid(text)` |
 | REST | `POST http://127.0.0.1:8000/run` | `{"text": "..."}` as JSON, or the text itself as a plain-text body |
 
-Both take a **single string**, and the agent reads the operation id out of it:
+Both take a **single string**, and there is exactly one trigger: the text must **start with `?operationid:`**.
 
 ```text
-?operationid : b7e4c1a0-3f5d-4e2b-9a6c-7d8e9f0a1b2c, why did the payment fail?
+?operationid: 6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f, tell me the error
 ```
 
-- The leading `?` (or `/`) and the spaces around `:` are optional, so `operationid: <id>, ...` works too.
-- An id given this way is **authoritative**: it always wins over whatever the LLM extracts, and the rest of the sentence is passed to the LLM as context.
-- Text without the prefix is handed to the LLM as a free-form request, exactly like the console app.
+| Text | Result |
+|------|--------|
+| `?operationid: 6a3fd8b2-…, tell me the error` | Agent runs, ticket opened (`200`) |
+| `?operationid: <unknown id>, tell me the error` | Agent runs, no log entry matches (`404 not_found`) |
+| `what is the reason of operationid: 6a3fd8b2-…` | Not a command: agent **not** run (`404 not_found`) |
+| `operationid: 6a3fd8b2-…, tell me the error` (no `?`) | Not a command: agent **not** run (`404 not_found`) |
+
+- The trigger is case-insensitive and spaces around `:` are allowed (`?operationid : <id>, ...`).
+- The id is **authoritative**: it always wins over whatever the LLM extracts, and the rest of the sentence is passed to the LLM as context.
 - Ids may only contain letters, digits, `.`, `_` and `-`; anything else is rejected with `400` before it reaches a query.
+- The console app (`make run`) is not affected by this rule; it still accepts free-form text.
 
 #### REST (Postman / curl)
 
 ```bash
 curl -X POST http://127.0.0.1:8000/run \
   -H "Content-Type: application/json" \
-  -d '{"text": "?operationid : 6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f, tell me the error"}'
+  -d '{"text": "?operationid: 6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f, tell me the error"}'
 ```
 
 In Postman: `POST http://127.0.0.1:8000/run`, Body → raw → JSON, with the body above.
 
 | Endpoint | Response |
 |----------|----------|
-| `POST /run` | `200` with `filters`, `log_entry` and `ticket`; `404` when no log entry matches; `400` for bad input; `500` if the agent fails (e.g. Ollama is down) |
+| `POST /run` | `200` with `filters`, `log_entry` and `ticket`; `404` when the text is not a `?operationid:` command or no log entry matches; `400` for an invalid id; `500` if the agent fails (e.g. Ollama is down) |
 | `GET /tickets` | Tickets opened since the server started |
 | `GET /health` | Server status and whether Ollama is reachable (`503` if not) |
 
@@ -212,7 +219,7 @@ Register the server once; `--scope user` makes it available in every folder, not
 claude mcp add --scope user --transport http langpoem http://127.0.0.1:8000/mcp
 ```
 
-Then ask in plain words ("what is the error for operation id 6a3fd8b2-…?") and Claude calls `run_agent` itself, or use the prompt as a slash command (`/mcp__langpoem__operationid`) and give it the text above.
+Then, in any chat (a brand-new one included), type a message that starts with `?operationid:`. The server's MCP instructions and the tool description tell Claude to call `run_agent` with the message unchanged and summarise the result. Other phrasings come back as `404`, which Claude is told to show instead of guessing. You can also use the prompt as a slash command (`/mcp__langpoem__operationid`).
 
 #### Claude Desktop
 
@@ -247,7 +254,7 @@ Any other id returns `404 not_found`.
 
 - **Duplicate tickets:** every successful run opens a new ticket, even when an open ticket already exists for the same operation id.
 - **In-memory tickets:** tickets live only as long as the process; restarting `make serve` clears them.
-- **Small-model hallucinations:** a small local model can invent filters it was not given. Track ids that do not appear in the text are discarded, and an explicit `?operationid` always wins, but free-form prompts can still pick up a wrong time range.
+- **Small-model hallucinations:** a small local model can invent filters it was not given. Track ids that do not appear in the text are discarded, and the `?operationid:` id always wins, but the console app's free-form prompts can still pick up a wrong time range.
 - **Local only:** the server binds to `127.0.0.1` and has no authentication. Do not expose it on a network as is.
 - **Windows scripts** are untested.
 

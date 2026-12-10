@@ -4,7 +4,10 @@
     tool   `run_agent(text)`
     prompt `operationid(text)`  -> shows up as a slash command in MCP clients
 - REST for Postman / curl
-    POST /run       {"text": "?operationid : <id>, <prompt sentence>"}   (or the same as a plain-text body)
+    POST /run       {"text": "?operationid: <id>, <prompt sentence>"}   (or the same as a plain-text body)
+
+The agent only runs for a text that starts with "?operationid:". Anything else
+gets a 404 (`not_found`) and the agent is not run.
     GET  /tickets   tickets opened since the server started
     GET  /health    server + Ollama status
 
@@ -22,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import Ollama
-from .service import AgentInputError, list_tickets, run_agent
+from .service import TRIGGER, AgentInputError, NotTriggeredError, list_tickets, run_agent
 
 logger = logging.getLogger("langpoem.server")
 
@@ -32,9 +35,13 @@ PORT = int(os.environ.get("LANGPOEM_PORT", "8000"))
 server = MCPServer(
     name="langpoem",
     instructions=(
-        "langpoem runs an Application Insights agent: it finds the exception for an "
-        "operation id (or track id / time range) and opens a ticket for it. Call "
-        "`run_agent` with the user's text unchanged, e.g. '?operationid : <id>, <prompt sentence>'."
+        "langpoem runs an Application Insights agent that finds the exception for an "
+        f"operation id and opens a ticket for it. Whenever a user message starts with '{TRIGGER}' "
+        "(in any conversation, even a brand-new one with no other context), call `run_agent` "
+        "right away with the user's whole message unchanged as `text`, then summarise the "
+        "error and the ticket. For any other message that asks about an operation id, also pass "
+        "it unchanged: the server answers 404 without running the agent, and you should show "
+        "that 404 to the user instead of guessing an answer."
     ),
 )
 
@@ -58,21 +65,28 @@ async def _run(text):
 @server.tool(
     name="run_agent",
     description=(
-        "Find the Application Insights exception for a request and open a ticket for it. "
-        "`text` is a single string, normally '?operationid : <id>, <prompt sentence>'; "
-        "the agent reads the operation id out of it. Pass the user's text unchanged."
+        f"Find the Application Insights exception for an operation id and open a ticket for it. "
+        f"Use it whenever the user's message starts with '{TRIGGER}', e.g. "
+        f"'{TRIGGER} 6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f, tell me the error'. "
+        "Pass the user's whole message unchanged as `text`. Only text that starts with "
+        f"'{TRIGGER}' runs the agent; anything else returns status 404 (not_found), "
+        "which must be shown to the user as is."
     ),
 )
 async def run_agent_tool(text: str) -> dict:
     try:
         return await _run(text)
-    except ValueError as exc:  # bad input or no matching log entry
-        return {"status": "error", "error": str(exc)}
+    except NotTriggeredError as exc:
+        return {"status": "not_found", "http_status": 404, "error": str(exc)}
+    except AgentInputError as exc:
+        return {"status": "error", "http_status": 400, "error": str(exc)}
+    except ValueError as exc:  # no matching log entry
+        return {"status": "not_found", "http_status": 404, "error": str(exc)}
 
 
 @server.prompt(
     name="operationid",
-    description="Run the langpoem agent, e.g. text = '?operationid : 35353535, my prompt sentence'",
+    description=f"Run the langpoem agent, e.g. text = '{TRIGGER} 6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f, tell me the error'",
 )
 def operationid_prompt(text: str) -> str:
     args = json.dumps({"text": text}, ensure_ascii=False)
@@ -95,11 +109,13 @@ async def run_endpoint(request: Request) -> JSONResponse:
         except ValueError:
             return JSONResponse({"status": "error", "error": "Body is not valid JSON."}, status_code=400)
         if not isinstance(body, dict) or not isinstance(body.get("text"), str):
-            return JSONResponse({"status": "error", "error": 'Send {"text": "?operationid : <id>, <prompt>"}.'}, status_code=400)
+            return JSONResponse({"status": "error", "error": f'Send {{"text": "{TRIGGER} <id>, <prompt>"}}.'}, status_code=400)
         text = body["text"]
 
     try:
         result = await _run(text)
+    except NotTriggeredError as exc:
+        return JSONResponse({"status": "not_found", "error": str(exc)}, status_code=404)
     except AgentInputError as exc:
         return JSONResponse({"status": "error", "error": str(exc)}, status_code=400)
     except ValueError as exc:  # no matching log entry
