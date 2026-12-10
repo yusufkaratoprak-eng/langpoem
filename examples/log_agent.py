@@ -1,7 +1,13 @@
 """Standalone demo: run the Application Insights ticket pipeline directly.
 
-Run with: python examples/log_agent.py
+Run with: python examples/log_agent.py  (or `make example`)
 """
+
+import sys
+from pathlib import Path
+
+# Make the repository root importable when this file is run directly.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from langpoem import Ollama
 from langpoem.agents import AppinsightAgent

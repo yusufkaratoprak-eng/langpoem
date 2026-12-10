@@ -62,11 +62,17 @@ def _parse_filters_response(content):
     )
 
 
-def extract_filters_agent(llm, text):
+def extract_filters_agent(llm, text, operation_id=None):
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     response = llm.invoke(FILTER_EXTRACTION_PROMPT.format(today=today, text=text))
     filters = _parse_filters_response(response.content)
-    if not filters.operation_id:
+    # Small models sometimes copy the prompt's example track id; keep it only if it is really in the text.
+    if filters.track_id and str(filters.track_id).lower() not in text.lower():
+        filters.track_id = None
+    if operation_id:
+        # An explicitly given operation id is authoritative, whatever the LLM extracted.
+        filters.operation_id = operation_id
+    elif not filters.operation_id:
         match = re.search(OPERATION_ID_PATTERN, text)
         if match:
             filters.operation_id = match.group()
@@ -109,6 +115,7 @@ def open_ticket_agent(log_entry, store):
 
 class TicketState(TypedDict, total=False):
     text: str
+    operation_id: str
     llm: Any
     connector: Any
     store: TicketStore
@@ -118,7 +125,7 @@ class TicketState(TypedDict, total=False):
 
 
 def _node_extract_filters(state: TicketState) -> dict:
-    return {"filters": extract_filters_agent(state["llm"], state["text"])}
+    return {"filters": extract_filters_agent(state["llm"], state["text"], state.get("operation_id"))}
 
 
 def _node_find_error(state: TicketState) -> dict:
@@ -147,10 +154,11 @@ TICKET_GRAPH = _build_ticket_graph()
 class TicketPipeline:
     """Runs the extract_filters -> find_error -> open_ticket workflow on TICKET_GRAPH."""
 
-    def __init__(self, llm=None, connector=None, text=None, store=None):
+    def __init__(self, llm=None, connector=None, text=None, store=None, operation_id=None):
         self.llm = _resolve_llm(llm)
         self.connector = _resolve_connector(connector)
         self.text = text
+        self.operation_id = operation_id
         self.store = store or TicketStore()
         self.filters = None
         self.log_entry = None
@@ -159,6 +167,7 @@ class TicketPipeline:
     def run(self):
         result = TICKET_GRAPH.invoke({
             "text": self.text,
+            "operation_id": self.operation_id,
             "llm": self.llm,
             "connector": self.connector,
             "store": self.store,
@@ -177,6 +186,7 @@ class AppinsightAgent:
         self._connector = None
         self._text = None
         self._store = None
+        self._operation_id = None
 
     def llm(self, llm):
         logger.debug("AppinsightAgent LLM configured -> %r", llm)
@@ -198,10 +208,30 @@ class AppinsightAgent:
         self._text = text
         return self
 
+    def operation_id(self, operation_id):
+        logger.debug("AppinsightAgent operation_id -> %s", operation_id)
+        self._operation_id = operation_id
+        return self
+
     def build(self):
         logger.debug("AppinsightAgent build complete")
-        return TicketPipeline(llm=self._llm, connector=self._connector, text=self._text, store=self._store)
+        return TicketPipeline(
+            llm=self._llm,
+            connector=self._connector,
+            text=self._text,
+            store=self._store,
+            operation_id=self._operation_id,
+        )
 
 
-def run(text, llm=None, connector=None, store=None):
-    return AppinsightAgent().llm(llm).connector(connector).store(store).text(text).build().run()
+def run(text, llm=None, connector=None, store=None, operation_id=None):
+    return (
+        AppinsightAgent()
+        .llm(llm)
+        .connector(connector)
+        .store(store)
+        .operation_id(operation_id)
+        .text(text)
+        .build()
+        .run()
+    )
