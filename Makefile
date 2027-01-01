@@ -21,7 +21,7 @@ PY_OK := import sys; sys.exit(0 if sys.version_info >= ($(MIN_PY_TUPLE)) else 1)
 MIN_NODE := 18
 MCP_URL := http://127.0.0.1:8000/mcp
 
-.PHONY: help setup ollama run serve example mcp-config clean
+.PHONY: help setup ollama run serve example mcp-install mcp-uninstall mcp-config clean
 
 help:
 	@echo "Targets:"
@@ -29,6 +29,8 @@ help:
 	@echo "  make run    - ensure Ollama and the model are available, then run the app"
 	@echo "  make serve  - start the agent as an MCP server (/mcp) + REST API (POST /run)"
 	@echo "  make example - run examples/log_agent.py (the fluent-builder example)"
+	@echo "  make mcp-install - add the MCP server to Claude Desktop + Claude Code automatically"
+	@echo "  make mcp-uninstall - remove it from Claude Desktop"
 	@echo "  make mcp-config - print the Claude Desktop config entry for the MCP server"
 	@echo "  make clean  - remove the venv and __pycache__ directories"
 
@@ -155,6 +157,12 @@ example: ollama
 		exit 1; \
 	fi
 	@set -a; . ./.env; set +a; $(VENV_PYTHON) examples/log_agent.py
+
+mcp-install:
+	@python3 scripts/install_mcp.py --claude-code
+
+mcp-uninstall:
+	@python3 scripts/install_mcp.py --remove
 
 mcp-config:
 	@echo "Add this to claude_desktop_config.json (Claude Desktop > Settings > Developer > Edit Config),"
