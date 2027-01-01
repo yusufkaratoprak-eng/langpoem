@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Langpoem architecture</title>
+<meta name="claude:search" content="An animated architecture map of the langpoem codebase. GSAP animates a request travelling from the clients through server.py and the service.py gatekeeper to the three LangGraph agent nodes, the connector and the ticket store. Scenario buttons replay the success, 404, 400 and 500 paths; below are file roles, the regex rules and an error table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: technical architecture explainer for the code's author
+   IDEA a newspaper graphics-desk system diagram with a request token travelling through it
+   PICTURE one wide SVG map of clients, server, gatekeeper, LangGraph nodes and stores; a red token walks the chosen route
+   COLOUR white ground, ink #121212, slate #2e6f8e zones on pale #e3ecf0, red #e3120b for the live path; night #10191e
+   TYPE Source Serif 4 600 titles + Inter text + JetBrains Mono for identifiers
+   LAYOUT title and scenario controls across the top, map full width beneath, step list and input beside each other below; phone scrolls the map sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef1);--mute:light-dark(#55606a,#9aa9b3);--pale:light-dark(#e3ecf0,#172630);--zone:light-dark(#eef3f6,#14222b);--slate:light-dark(#2e6f8e,#6fb0cf);--red:light-dark(#e3120b,#ff5a4e);--line:light-dark(#8a98a3,#5a6d79);--node:light-dark(#ffffff,#1b2c36);--rule:light-dark(#d4dde2,#26363f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:14px}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);max-width:22ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:14px}
+.lede{max-width:68ch;color:var(--mute);margin:12px 0 0}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em;overflow-wrap:anywhere}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 14px}
+.ctrl button{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border:1px solid var(--rule);background:var(--node);color:var(--ink);border-radius:6px;cursor:pointer}
+.ctrl button:hover{border-color:var(--slate)}
+.ctrl button:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ctrl button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctrl .re{margin-left:auto}
+.io{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:12px}
+.io div{background:var(--pale);padding:10px 14px;border-radius:6px}
+.io b{display:block;font-size:13px;font-weight:500;color:var(--mute)}
+.io span{font-family:"JetBrains Mono",monospace;font-size:14px;overflow-wrap:anywhere}
+#res.ok span{color:var(--slate)}#res.bad span{color:var(--red)}
+.mapbox{overflow-x:auto;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);padding:8px 0}
+#map{display:block;width:100%;min-width:900px;height:auto}
+#map text{font-family:Inter,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+#map .zr{fill:var(--zone)}
+#map .zl{font-size:14px;font-weight:600;fill:var(--slate)}
+#map .zn{font-size:12px;fill:var(--mute)}
+#map .nd rect{fill:var(--node);stroke:var(--line);stroke-width:1.2}
+#map .nd text{stroke:none}
+#map .t{font-size:14px;font-weight:600;fill:var(--ink)}
+#map .t.m{font-family:"JetBrains Mono",monospace;font-size:13px;font-weight:500}
+#map .s{font-size:12px;fill:var(--mute)}
+#map .s.m{font-family:"JetBrains Mono",monospace;font-size:11.5px}
+#map .err rect{stroke:var(--red);stroke-dasharray:4 3}
+#map .err .t{fill:var(--red)}
+#map .nd.on rect{stroke:var(--red);stroke-width:2.4;stroke-dasharray:none}
+#map .nd.hit rect{fill:color-mix(in srgb,var(--red) 12%,var(--node))}
+#map .e{fill:none;stroke:var(--line);stroke-width:1.4}
+#map .e.d{stroke-dasharray:5 4}
+#map .el{font-size:12px;fill:var(--mute)}
+#map .ah{fill:var(--line)}
+#tok{fill:var(--red)}
+#halo{fill:none;stroke:var(--red);stroke-width:2;opacity:.5}
+.below{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:22px}
+ol.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:6px;padding:7px 0;border-bottom:1px solid var(--rule);color:var(--mute);transition:color .2s}
+ol.steps li::before{content:counter(s);font-weight:600;color:var(--line)}
+ol.steps li.done{color:var(--ink)}
+ol.steps li.cur{color:var(--ink)}
+ol.steps li.cur::before{color:var(--red)}
+ol.steps li b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:14px}
+.side h3,.card h3{font:600 17px Inter,sans-serif;margin:0 0 6px}
+.side p{margin:0 0 10px;color:var(--mute)}
+.alt{background:var(--pale)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.card{background:var(--bg);padding:16px 18px}
+.card h3{font-family:"JetBrains Mono",monospace;font-size:15px;font-weight:500;color:var(--slate)}
+.card ul{margin:0;padding-left:18px;font-size:15px}
+.card li{margin:3px 0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+pre{overflow-x:auto;background:var(--node);border:1px solid var(--rule);padding:12px 14px;border-radius:6px;font:13.5px/1.6 "JetBrains Mono",monospace;margin:0 0 12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+td.c{font-weight:600;white-space:nowrap}
+td.c.r{color:var(--red)}td.c.g{color:var(--slate)}
+.mk{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0}
+.mk dt{font-family:"JetBrains Mono",monospace;font-size:14px;color:var(--slate)}
+.mk dd{margin:0}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+@media(max-width:820px){.below,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.io{grid-template-columns:minmax(0,1fr)}.ctrl .re{margin-left:0}table{font-size:13px}th,td{padding:6px 4px}.mapbox::after{content:"Scroll the map sideways";display:block;font-size:13px;color:var(--mute);padding-top:6px}}
+@media(prefers-reduced-motion:reduce){ol.steps li{transition:none}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<span class="tab">langpoem</span>
+<h1>One request passes through five files on its way from the gate to a ticket</h1>
+<p class="lede">Every client arrives at the same <code>service.py</code> gate. Only messages starting with <code>?operationid:</code> reach the LangGraph agent; the agent extracts filters with Ollama, finds the error through the connector and writes a numbered ticket to <code>ticket_store</code>. Pick a scenario and follow the red request.</p>
+
+<div class="ctrl" role="group" aria-label="Scenario">
+  <button id="b-ok" data-s="ok">Valid request → ticket</button>
+  <button id="b-404" data-s="nf">Not a command → 404</button>
+  <button id="b-400" data-s="bad">Bad id → 400</button>
+  <button id="b-500" data-s="down">Ollama down → 500</button>
+  <button id="b-con" data-s="con">Console (app.py)</button>
+  <button id="b-re" class="re">Replay</button>
+</div>
+<div class="io">
+  <div><b id="srcl">Outgoing message</b><span id="msg"></span></div>
+  <div id="res"><b>Response</b><span>…</span></div>
+</div>
+
+<div class="mapbox">
+<svg id="map" viewBox="0 0 1200 610" role="img" aria-label="Langpoem architecture: clients connect to server.py, server.py to the service.py gate, the gate to the LangGraph agent nodes extract_filters, find_error and open_ticket; the agent uses Ollama, the connector and ticket_store.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs>
+<g id="zones"></g><g id="edges"></g><g id="nodes"></g>
+<circle id="halo" r="14" cx="-50" cy="-50"/><circle id="tok" r="7" cx="-50" cy="-50"/>
+</svg>
+</div>
+
+<div class="below">
+  <div><h3 style="font:600 17px Inter,sans-serif;margin:0 0 8px">Step by step</h3><ol class="steps" id="steps"></ol></div>
+  <div class="side">
+    <h3>Reading the map</h3>
+    <p>Grey boxes are files or endpoints; dashed red boxes are error codes returned to the client. The red outline marks where the request is right now.</p>
+    <p>Console mode (<code>app.py</code>, <code>dashboard.py</code>) and <code>examples/log_agent.py</code> skip the gate: free text goes straight to the agent, with no trigger rule.</p>
+    <p>The dashed line is the path where <code>server.py</code> turns an unreachable Ollama into a 500.</p>
+  </div>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>Each file has one job</h2>
+<div class="grid" id="files"></div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+<div>
+<h2>The gate is two regexes</h2>
+<p>The first pattern decides whether the message is a command; if it does not match, the agent never runs and <code>NotTriggeredError</code> returns 404. The second pattern vets the id before it can reach KQL, which is the injection guard.</p>
+<pre>COMMAND_PATTERN = re.compile(
+  r"^\s*\?operationid\s*:\s*(?P&lt;id&gt;[^\s,;]+)\s*[,;]?\s*(?P&lt;prompt&gt;.*)$",
+  re.IGNORECASE | re.DOTALL)
+
+SAFE_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")</pre>
+</div>
+<div>
+<h2>How incoming messages are answered</h2>
+<div class="scroll"><table>
+<thead><tr><th>Message</th><th>Result</th></tr></thead>
+<tbody id="ex"></tbody>
+</table></div>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap two">
+<div>
+<h2>Errors map to HTTP codes</h2>
+<div class="scroll"><table>
+<thead><tr><th>Code</th><th>Cause</th><th>Where</th></tr></thead>
+<tbody id="errs"></tbody>
+</table></div>
+</div>
+<div>
+<h2>Setup and connection live in the Makefile</h2>
+<dl class="mk" id="mk"></dl>
+<pre style="margin-top:14px">make serve   # 127.0.0.1:8000
+claude mcp add --transport http langpoem http://127.0.0.1:8000/mcp
+npx mcp-remote http://127.0.0.1:8000/mcp   # Claude Desktop bridge</pre>
+<p class="note">Every target has a .bat equivalent for Windows. Ollama settings are read from <code>.env</code>: <code>OLLAMA_MODEL</code>, <code>OLLAMA_BASE_URL</code>.</p>
+</div>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const $=id=>document.getElementById(id);
+const zones=[
+ [10,40,215,560,'Clients','entry points'],
+ [240,40,205,560,'server.py','one process · worker thread'],
+ [470,40,190,560,'service.py','gatekeeper · TicketStore'],
+ [690,40,500,560,'appinsight_agent.py','LangGraph StateGraph · 3 nodes']];
+const N={
+ cd:[25,90,170,56,'Claude Desktop','npx mcp-remote bridge'],
+ cc:[25,170,170,56,'Claude Code','--transport http'],
+ pm:[25,250,170,56,'Postman','REST requests'],
+ con:[25,420,170,56,'app.py · dashboard.py','console, rich tables'],
+ ex:[25,500,170,56,'log_agent.py','fluent builder example'],
+ mcp:[255,90,170,56,'/mcp','run_agent(text) tool',1],
+ rest:[255,170,170,56,'POST /run','same service, REST',1],
+ tk:[255,250,170,56,'GET /tickets','and GET /health',1],
+ e500:[255,430,170,56,'500','Ollama unreachable',0,1],
+ gate:[480,90,170,70,'COMMAND_PATTERN','?operationid: <id>',1,0,1],
+ safe:[480,200,170,64,'SAFE_ID_PATTERN','[A-Za-z0-9._-]{1,128}',1,0,1],
+ e404:[480,330,170,56,'404','NotTriggeredError',0,1],
+ e400:[480,420,170,56,'400','invalid operation id',0,1],
+ ef:[705,130,150,64,'extract_filters','Ollama → QueryFilters',1],
+ fe:[870,130,150,64,'find_error','first matching record',1],
+ ot:[1035,130,145,64,'open_ticket','open a new ticket',1],
+ oll:[705,260,150,56,'Ollama llama3.2','components.py · .env'],
+ conn:[870,260,150,56,'connector.py','APPINSIGHT_LOCAL'],
+ dum:[705,380,150,56,'dummy_logs.py','true · 3 sample errors'],
+ ai:[870,380,150,56,'App Insights REST','false · build_kql, 30 days'],
+ ts:[1035,260,145,56,'ticket_store.py','in memory, numbered'],
+ tick:[1035,380,145,56,'Ticket #—','operation id + error']};
+const E=[
+ [[[195,118],[255,118]],'MCP',[225,110]],
+ [[[195,198],[215,198],[215,132],[255,132]]],
+ [[[195,264],[225,264],[225,206],[255,206]]],
+ [[[195,290],[255,290]]],
+ [[[425,118],[480,118]]],
+ [[[425,198],[455,198],[455,145],[480,145]]],
+ [[[565,160],[565,200]],'match',[575,184]],
+ [[[650,140],[668,140],[668,358],[650,358]]],
+ [[[480,250],[462,250],[462,448],[480,448]]],
+ [[[650,232],[680,232],[680,162],[705,162]]],
+ [[[855,162],[870,162]]],
+ [[[1020,162],[1035,162]]],
+ [[[780,194],[780,260]],'JSON filters',[788,232]],
+ [[[945,194],[945,260]],'query',[953,232]],
+ [[[900,316],[900,350],[780,350],[780,380]],'true',[790,344]],
+ [[[975,316],[975,380]],'false',[983,352]],
+ [[[1107,194],[1107,260]],'save',[1115,232]],
+ [[[1107,316],[1107,380]]],
+ [[[195,448],[230,448],[230,585],[685,585],[685,180],[705,180]],'straight to the agent, no trigger rule',[250,577]],
+ [[[195,528],[230,528]]],
+ [[[705,300],[440,300],[440,458],[425,458]],'connection error',[560,292],1]];
+const mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+zones.forEach(([x,y,w,h,l,n])=>{mk('rect',{x,y,width:w,height:h,class:'zr'},$('zones'));mk('text',{x:x+14,y:y+24,class:'zl'},$('zones')).textContent=l;mk('text',{x:x+14,y:y+40,class:'zn'},$('zones')).textContent=n});
+E.forEach(([pts,lab,lp,dash])=>{mk('polyline',{points:pts.map(p=>p.join(',')).join(' '),class:'e'+(dash?' d':''),'marker-end':'url(#ar)'},$('edges'));if(lab){mk('text',{x:lp[0],y:lp[1],class:'el'},$('edges')).textContent=lab}});
+const G={};
+for(const id in N){const [x,y,w,h,t,s,m,err,ms]=N[id];const g=mk('g',{class:'nd'+(err?' err':''),id:'n-'+id},$('nodes'));mk('rect',{x,y,width:w,height:h,rx:6},g);const ty=y+h/2-4;mk('text',{x:x+12,y:ty,class:'t'+(m?' m':'')},g).textContent=t;mk('text',{x:x+12,y:ty+18,class:'s'+(ms?' m':'')},g).textContent=s;G[id]=g}
+const C=id=>{const [x,y,w,h]=N[id];return[x+w/2,y+h/2]};
+/* routes: each step = [points to walk, node to light, text] */
+const P={
+ gateFromMcp:[[195,118],[255,118],[340,118],[425,118],[480,118],C('gate')],
+ gateFromCc:[[195,198],[215,198],[215,132],[255,132],[340,118],[425,118],[480,118],C('gate')],
+ gateFromPm:[[195,264],[225,264],[225,206],[255,206],[340,198],[425,198],[455,198],[455,145],[480,145],C('gate')],
+ toSafe:[[565,160],[565,200],C('safe')],
+ toEf:[[650,232],[680,232],[680,162],[705,162],C('ef')],
+ toOll:[[780,194],[780,260],C('oll')],
+ backEf:[[780,260],[780,194],C('ef')],
+ toFe:[[855,162],[870,162],C('fe')],
+ toConn:[[945,194],[945,260],C('conn')],
+ toDum:[[900,316],[900,350],[780,350],[780,380],C('dum')],
+ backFe:[[780,380],[780,350],[900,350],[900,316],C('conn'),[945,194],C('fe')],
+ toOt:[[1020,162],[1035,162],C('ot')],
+ toTs:[[1107,194],[1107,260],C('ts')],
+ toTick:[[1107,316],[1107,380],C('tick')]};
+const agentTail=[
+ [P.toOll,'oll','Ollama (llama3.2) turns the text into <b>QueryFilters</b> JSON: operation_id, track_id, time range'],
+ [P.backEf,'ef','Hallucinated track ids are dropped; the <b>?operationid</b> id is trusted, with a GUID regex as fallback'],
+ [P.toFe,'fe','The <b>find_error</b> node calls the connector with the filters'],
+ [P.toConn,'conn','<b>APPINSIGHT_LOCAL=true</b>: the query runs against local sample records (false would use KQL against App Insights)'],
+ [P.toDum,'dum','The first exception matching the id is found in <b>dummy_logs.py</b>'],
+ [P.backFe,'fe','The match is written to agent state; no match would mean 404'],
+ [P.toOt,'ot','<b>open_ticket</b> builds a ticket from the error'],
+ [P.toTs,'ts','<b>ticket_store</b> numbers the ticket in memory'],
+ [P.toTick,'tick','Ticket ready, returned to the client']];
+const S={
+ ok:{src:'Claude Desktop → /mcp',msg:'?operationid: 6a3fd8b2-9c41-4e7a-b0d5-2f81c3a90e17, tell me the error',ok:1,steps:[
+  [[[195,118]],'cd','Claude Desktop calls the run_agent(text) tool through <b>mcp-remote</b>'],
+  [P.gateFromMcp,'gate','<b>COMMAND_PATTERN</b> matches: id and prompt are split'],
+  [P.toSafe,'safe','<b>SAFE_ID_PATTERN</b>: the id is safe to reach KQL'],
+  [P.toEf,'ef','The agent starts in a worker thread; first node is <b>extract_filters</b>'],...agentTail]},
+ nf:{src:'Postman → POST /run',msg:'what is the error rate today?',ok:0,res:'404 · not a command, agent did not run',steps:[
+  [[[195,264]],'pm','Postman sends a free-form question'],
+  [P.gateFromPm,'gate','<b>COMMAND_PATTERN</b> does not match: the message does not start with ?operationid:'],
+  [[[650,140],[668,140],[668,358],[650,358],C('e404')],'e404','<b>NotTriggeredError</b> → 404; Ollama and the connector are never called']]},
+ bad:{src:'Claude Code → /mcp',msg:"?operationid: x'or'1'='1, find it",ok:0,res:'400 · invalid operation id',steps:[
+  [[[195,198]],'cc','Claude Code sends the message over HTTP MCP'],
+  [P.gateFromCc,'gate','Command format is valid; the id is extracted'],
+  [P.toSafe,'safe','The id fails <b>SAFE_ID_PATTERN</b>: quotes and = are not allowed'],
+  [[[480,250],[462,250],[462,448],[480,448],C('e400')],'e400','Returns 400; KQL injection stops at the gate']]},
+ down:{src:'Postman → POST /run',msg:'?operationid: 6a3fd8b2-9c41-4e7a-b0d5-2f81c3a90e17, tell me the error',ok:0,res:'500 · Ollama unreachable',steps:[
+  [[[195,264]],'pm','Postman sends a valid command'],
+  [P.gateFromPm,'gate','<b>COMMAND_PATTERN</b> matches'],
+  [P.toSafe,'safe','The id is safe'],
+  [P.toEf,'ef','<b>extract_filters</b> calls Ollama'],
+  [P.toOll,'oll','<b>OLLAMA_BASE_URL</b> does not respond'],
+  [[[705,300],[440,300],[440,458],[425,458],C('e500')],'e500','server.py maps the connection error to 500']]},
+ con:{src:'Console → app.py',msg:'what was the checkout error around 14:00 yesterday?',ok:1,steps:[
+  [[[195,448]],'con','Free text is typed in the console; no gate, no regex'],
+  [[[230,448],[230,585],[685,585],[685,180],[705,180],C('ef')],'ef','The text goes straight to <b>extract_filters</b>'],...agentTail.map((s,i)=>i==1?[s[0],s[1],'Ollama extracts the time range; with no id, a GUID regex searches the text']:s)]}};
+let count=0,cur='ok',tl=null;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches||!window.gsap;
+const tok=$('tok'),halo=$('halo'),res=$('res');
+function light(id,on){const g=G[id];g.classList.add('hit');if(on){document.querySelectorAll('#map .nd.on').forEach(n=>n.classList.remove('on'));g.classList.add('on')}}
+function setStep(i,list){list.forEach((li,j)=>{li.classList.toggle('done',j<i);li.classList.toggle('cur',j==i)})}
+function finish(sc){if(sc.ok){count++;G.tick.querySelector('.t').textContent='Ticket #'+count;res.className='ok';res.lastElementChild.textContent='200 · Ticket #'+count+' opened'}else{res.className='bad';res.lastElementChild.textContent=sc.res}}
+function play(key){
+ cur=key;const sc=S[key];
+ document.querySelectorAll('.ctrl button[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==key));
+ $('srcl').textContent='Outgoing message · '+sc.src;$('msg').textContent=sc.msg;
+ res.className='';res.lastElementChild.textContent='…';
+ $('steps').innerHTML=sc.steps.map(s=>'<li><span>'+s[2]+'</span></li>').join('');
+ const lis=[...$('steps').children];
+ document.querySelectorAll('#map .nd').forEach(n=>n.classList.remove('on','hit'));
+ if(tl)tl.kill();
+ const start=sc.steps[0][0][0];
+ if(reduce){sc.steps.forEach((s,i)=>light(s[1],i==sc.steps.length-1));const end=sc.steps.at(-1)[0].at(-1);[tok,halo].forEach(c=>{c.setAttribute('cx',end[0]);c.setAttribute('cy',end[1])});setStep(sc.steps.length,lis);finish(sc);return}
+ gsap.set([tok,halo],{attr:{cx:start[0],cy:start[1]},opacity:1});
+ tl=gsap.timeline();
+ let p=start;
+ sc.steps.forEach((s,i)=>{
+  s[0].forEach(q=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d>0)tl.to([tok,halo],{attr:{cx:q[0],cy:q[1]},duration:Math.max(.08,d/420),ease:'none'});p=q});
+  tl.call(()=>{light(s[1],1);setStep(i,lis)});
+  tl.fromTo(halo,{attr:{r:8}},{attr:{r:22},duration:.45,ease:'power2.out',repeat:1,yoyo:true});
+  tl.to({},{duration:.35});
+ });
+ tl.call(()=>{setStep(sc.steps.length,lis);finish(sc)});
+}
+document.querySelectorAll('.ctrl button[data-s]').forEach(b=>b.addEventListener('click',()=>play(b.dataset.s)));
+$('b-re').addEventListener('click',()=>play(cur));
+
+const files=[
+ ['langpoem/server.py',['MCP (<code>/mcp</code>, <code>run_agent(text)</code>) and REST (<code>POST /run</code>, <code>GET /tickets</code>, <code>GET /health</code>) in one process','Runs the agent in a worker thread','Maps exceptions to 404 / 400 / 500']],
+ ['langpoem/service.py',['Gatekeeper: <code>COMMAND_PATTERN</code>, <code>SAFE_ID_PATTERN</code>','Non-matching message → <code>NotTriggeredError</code>','One <code>TicketStore</code> shared by all clients']],
+ ['agents/appinsight_agent.py',['LangGraph <code>StateGraph</code>: extract_filters → find_error → open_ticket','Fluent builder: <code>AppinsightAgent().llm(…).text(…).build().run()</code>']],
+ ['connector.py',['<code>APPINSIGHT_LOCAL=true</code>: filters sample records in Python','<code>false</code>: builds KQL with <code>build_kql</code> and calls the Application Insights REST API with a 30-day window']],
+ ['dummy_logs.py',['3 sample exceptions for local mode','End-to-end testing without App Insights']],
+ ['ticket_store.py',['Tickets kept in memory, numbered in order','Reset when the process restarts','<code>GET /tickets</code> reads from here']],
+ ['components.py',['Ollama settings from <code>.env</code>: <code>OLLAMA_MODEL</code>, <code>OLLAMA_BASE_URL</code>','<code>SQLiteMemory</code>']],
+ ['app.py · dashboard.py',['Console mode, rich terminal tables','Free text, no trigger rule']],
+ ['examples/log_agent.py',['Single-file fluent builder example','Runs with <code>make example</code>']]];
+$('files').innerHTML=files.map(([f,l])=>'<div class="card"><h3>'+f+'</h3><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul></div>').join('');
+const ex=[
+ ['?operationid: 6a3fd8b2-…, tell me the error','Agent runs, ticket opened'],
+ ['?OPERATIONID : abc-123; summarize','Case and ; are flexible, agent runs'],
+ ['?operationid: abc-123','Prompt may be empty, agent runs'],
+ ['what is the error rate?','404, agent does not run'],
+ ["?operationid: x'or'1'='1, find",'400, id is not safe']];
+$('ex').innerHTML=ex.map(([m,r])=>'<tr><td class="mono">'+m.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</td><td>'+r+'</td></tr>').join('');
+const errs=[
+ ['404','Message does not start with ?operationid: (NotTriggeredError)','service.py','r'],
+ ['404','No log record matches the filters','find_error','r'],
+ ['400','id fails SAFE_ID_PATTERN','service.py','r'],
+ ['500','Ollama down or unreachable','extract_filters','r'],
+ ['200','Ticket opened, its number is returned','open_ticket','g']];
+$('errs').innerHTML=errs.map(([c,w,f,k])=>'<tr><td class="c '+k+'">'+c+'</td><td>'+w+'</td><td><code>'+f+'</code></td></tr>').join('');
+const mkt=[
+ ['setup','Python 3.11+, venv, packages, Node, .env and the Ollama model; checks first, installs what is missing'],
+ ['run','Console mode (app.py)'],
+ ['example','examples/log_agent.py'],
+ ['serve','MCP + REST server, 127.0.0.1:8000'],
+ ['mcp-config','Generates client configuration'],
+ ['clean','Removes the venv and temporary files']];
+$('mk').innerHTML=mkt.map(([t,d])=>'<dt>make '+t+'</dt><dd>'+d+'</dd>').join('');
+play('ok');
+}
+</script>
+</body>

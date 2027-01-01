@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluent builders, internal DSLs, imperative vs declarative</title>
+<meta name="claude:search" content="An animated explainer, using langpoem's AppinsightAgent().llm().text().build().run() builder over LangGraph as the running example. It covers the fluent interface and fluent builder pattern (method chaining, returning self, builder state, terminal build), how to grow it into an internal DSL, and imperative vs declarative programming: Java and C# as mostly imperative, Dart/Flutter and React as declarative UI, with LINQ and Streams as declarative islands.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE technical explainer for the code's author, same desk as architecture.html and file-tour.html
+   IDEA watch a method chain fill a builder, then watch two programming styles do the same job
+   COLOUR white ground, ink #121212, slate #2e6f8e, pale #e3ecf0, red #e3120b for the live element; night #10191e
+   TYPE Source Serif 4 600 titles + Inter text + JetBrains Mono code */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef1);--mute:light-dark(#55606a,#9aa9b3);--pale:light-dark(#e3ecf0,#172630);--slate:light-dark(#2e6f8e,#6fb0cf);--red:light-dark(#e3120b,#ff5a4e);--line:light-dark(#8a98a3,#5a6d79);--node:light-dark(#ffffff,#1b2c36);--rule:light-dark(#d4dde2,#26363f);--str:light-dark(#2e6f8e,#7fc0de);--hl:light-dark(#fde8e6,#3a1f1f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.alt{background:var(--pale)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:14px}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);max-width:24ch}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:8px}
+h3{font:600 17px/1.3 Inter,sans-serif;margin:0 0 6px}
+.lede{max-width:70ch;color:var(--mute);margin:12px 0 0}
+.sub{color:var(--mute);margin:0 0 20px;max-width:72ch}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em;overflow-wrap:anywhere}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0 14px}
+.ctrl button{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border:1px solid var(--rule);background:var(--node);color:var(--ink);border-radius:6px;cursor:pointer}
+.ctrl button:hover{border-color:var(--slate)}
+.ctrl button:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ctrl button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctrl .ct{font-size:14px;color:var(--mute);margin-left:6px}
+pre,code,.chain{font-variant-ligatures:none}
+pre{margin:0;background:var(--node);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;overflow-x:auto;font:13.5px/1.65 "JetBrains Mono",monospace}
+pre .k{font-weight:600}pre .s{color:var(--str)}pre .c{color:var(--mute);font-style:italic}pre .n{color:var(--red)}
+pre .ln{display:block;padding:0 6px;margin:0 -6px;border-radius:3px;transition:background .25s}
+pre .ln.on{background:var(--hl)}
+.lbl{font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:0 0 6px;display:flex;gap:8px;align-items:center}
+.lbl i{font-style:normal;font-weight:500;text-transform:none;letter-spacing:0;background:var(--pale);color:var(--slate);padding:1px 8px;border-radius:10px}
+.alt .lbl i{background:var(--node)}
+
+/* hero builder stage */
+.stage{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(18px,3vw,36px);margin-top:8px}
+.chain{background:var(--node);border:1px solid var(--rule);border-radius:6px;padding:16px 18px;font:15px/1.9 "JetBrains Mono",monospace;overflow-x:auto}
+.chain .call{display:block;white-space:pre;opacity:.18;transition:opacity .2s}
+.chain .call.seen{opacity:1}
+.chain .call.now{color:var(--red)}
+.chain .call .ret{font-size:12px;color:var(--slate);margin-left:10px;opacity:0}
+.state{border-top:2px solid var(--ink);padding-top:10px}
+.obj{border:1px solid var(--line);border-radius:6px;background:var(--node);margin-bottom:12px;overflow:hidden}
+.obj header{display:flex;justify-content:space-between;gap:8px;padding:7px 12px;background:var(--pale);font:500 14px "JetBrains Mono",monospace}
+.obj header small{font:12px Inter,sans-serif;color:var(--mute)}
+.obj dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);font:13.5px/1.5 "JetBrains Mono",monospace}
+.obj dt,.obj dd{margin:0;padding:5px 12px;border-top:1px solid var(--rule)}
+.obj dt{color:var(--mute)}
+.obj dd{overflow-wrap:anywhere}
+.obj dd.none{color:var(--line)}
+.obj dd.flash{background:var(--hl)}
+#pipe{opacity:.25}
+.graph{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--rule)}
+.graph span{font:12.5px "JetBrains Mono",monospace;border:1px solid var(--line);border-radius:4px;padding:3px 7px;background:var(--bg)}
+.graph span.lit{border-color:var(--red);color:var(--red);box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 18%,transparent)}
+.graph em{font-style:normal;color:var(--line)}
+.caption{min-height:3.2em;margin:10px 0 0;font-size:15px}
+.caption b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:14px}
+
+/* concept cards */
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:22px}
+.grid4 > div{background:var(--bg);padding:16px 18px}
+.alt .grid4 > div{background:var(--pale)}
+.grid4 .no{font:600 28px "Source Serif 4",serif;color:var(--red);display:block;line-height:1;margin-bottom:6px}
+.grid4 p{margin:0;font-size:15px;color:var(--mute)}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(14px,2.4vw,28px)}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2vw,22px)}
+.note{font-size:14px;color:var(--mute);margin:10px 0 0}
+
+/* dsl steps */
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+ol.steps > li{counter-increment:s;display:grid;grid-template-columns:3rem minmax(0,1fr) minmax(0,1.15fr);gap:18px;padding:20px 0;border-top:1px solid var(--rule)}
+ol.steps > li::before{content:counter(s);font:600 34px/1 "Source Serif 4",serif;color:var(--red)}
+ol.steps p{margin:0;color:var(--mute);font-size:15px}
+.ie{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px;background:var(--rule);border:1px solid var(--rule);margin-top:26px}
+.ie > div{background:var(--bg);padding:16px 18px}
+.ie p{margin:0 0 8px;font-size:15px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{font:13px "JetBrains Mono",monospace;padding:3px 9px;border-radius:12px;background:var(--pale);color:var(--ink)}
+
+/* rows demo */
+.rows{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px;position:relative;padding-top:26px}
+.rows .r{font:12.5px/1.3 "JetBrains Mono",monospace;border:1px solid var(--line);border-radius:5px;padding:6px 9px;background:var(--node);min-width:92px;text-align:center}
+.rows .r small{display:block;font-size:11px;color:var(--mute)}
+.rows .r.err{border-color:var(--red)}
+.rows .r.pass{background:color-mix(in srgb,var(--red) 14%,var(--node))}
+#ptr{position:absolute;top:2px;left:0;font:600 12px Inter,sans-serif;color:var(--red);white-space:nowrap}
+.acc{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 18px}
+.acc div{background:var(--node);border:1px solid var(--rule);border-radius:6px;padding:8px 14px;font:14px "JetBrains Mono",monospace}
+.acc b{font:500 12px Inter,sans-serif;color:var(--mute);display:block}
+.pipe-stages{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.pipe-stages span{font:13px "JetBrains Mono",monospace;padding:5px 10px;border:1px dashed var(--line);border-radius:4px}
+.pipe-stages span.lit{border-style:solid;border-color:var(--red);color:var(--red)}
+
+/* ui demo */
+.ui{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(14px,2.4vw,28px)}
+.screen{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px;background:var(--node)}
+.screen .val{font:600 22px "JetBrains Mono",monospace}
+.screen .val.hot{color:var(--red)}
+.screen small{display:block;font-size:12px;color:var(--mute)}
+.screen button{font:500 14px Inter,sans-serif;min-height:40px;padding:6px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.screen button:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.log{font:13px/1.5 "JetBrains Mono",monospace;color:var(--mute);min-height:4.8em;margin-top:8px}
+.log span{display:block}
+.log span.now{color:var(--red)}
+
+/* spectrum */
+.spec{position:relative;margin:26px 0 8px;padding:64px 0 76px}
+.spec .bar{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--slate),var(--line),var(--red))}
+.spec .ends{display:flex;justify-content:space-between;font:600 14px Inter,sans-serif;margin-top:8px}
+.spec .ends span:first-child{color:var(--slate)}.spec .ends span:last-child{color:var(--red)}
+.spec .pin{position:absolute;top:0;transform:translateX(-50%);text-align:center;font:500 13px Inter,sans-serif;white-space:nowrap}
+.spec .pin b{display:block;font-weight:600;font-size:14px}
+.spec .pin::after{content:"";display:block;width:2px;height:14px;background:var(--ink);margin:4px auto 0}
+.spec .pin.lo{top:96px}
+.spec .pin.lo::after{display:none}
+.spec .pin.lo::before{content:"";display:block;width:2px;height:12px;background:var(--ink);margin:0 auto 4px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--rule)}
+th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink)}
+td:first-child{font-weight:600;white-space:nowrap}
+.tw{overflow-x:auto}
+.foot{font-size:13px;color:var(--mute);margin-top:16px}
+.rv{opacity:1}
+@media (max-width:860px){.stage,.pair,.ui,.ie{grid-template-columns:minmax(0,1fr)}.trio{grid-template-columns:minmax(0,1fr)}ol.steps > li{grid-template-columns:2.4rem minmax(0,1fr)}ol.steps > li pre{grid-column:1 / -1}.spec{padding:10px 0}.spec .pin{position:static;transform:none;display:inline-block;margin:0 12px 8px 0;text-align:left}.spec .pin::after,.spec .pin.lo::before{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+<span class="tab">langpoem</span>
+<h1>Fluent builders, internal DSLs, and imperative vs declarative code</h1>
+<p class="lede">langpoem wraps a LangGraph workflow in one readable chain: <code>AppinsightAgent().llm(Ollama()).text("…").build().run()</code>. Below, each call fills the builder's state, <code>build()</code> freezes it into a <code>TicketPipeline</code>, and <code>run()</code> hands it to the graph. The code is the real <code>examples/log_agent.py</code>.</p>
+<div class="ctrl">
+  <button id="h-play">Pause</button>
+  <button id="h-prev" aria-label="Previous step">← Back</button>
+  <button id="h-next" aria-label="Next step">Next →</button>
+  <button id="h-re">Replay</button>
+  <span class="ct" id="h-ct"></span>
+</div>
+<div class="stage">
+  <div>
+    <p class="lbl">The chain <i>examples/log_agent.py</i></p>
+    <div class="chain" id="chain">
+<span class="call" data-i="0">pipeline = (</span><span class="call" data-i="1">    AppinsightAgent()<span class="ret">→ new builder</span></span><span class="call" data-i="2">    .llm(Ollama())<span class="ret">↺ return self</span></span><span class="call" data-i="3">    .text("…operation ID b7e4c1a0-…?")<span class="ret">↺ return self</span></span><span class="call" data-i="4">    .build()<span class="ret">→ TicketPipeline</span></span><span class="call" data-i="5">    .run()<span class="ret">↺ return self (with results)</span></span><span class="call" data-i="6">)</span></div>
+    <p class="caption" id="cap" aria-live="polite"></p>
+  </div>
+  <div class="state">
+    <div class="obj" id="bld">
+      <header>AppinsightAgent <small>builder · mutable</small></header>
+      <dl>
+        <dt>_llm</dt><dd class="none" data-f="llm">None</dd>
+        <dt>_connector</dt><dd class="none" data-f="connector">None</dd>
+        <dt>_store</dt><dd class="none" data-f="store">None</dd>
+        <dt>_text</dt><dd class="none" data-f="text">None</dd>
+        <dt>_operation_id</dt><dd class="none" data-f="op">None</dd>
+      </dl>
+    </div>
+    <div class="obj" id="pipe">
+      <header>TicketPipeline <small>product · runs the graph</small></header>
+      <dl>
+        <dt>llm</dt><dd class="none" data-p="llm">–</dd>
+        <dt>connector</dt><dd class="none" data-p="connector">–</dd>
+        <dt>filters</dt><dd class="none" data-p="filters">–</dd>
+        <dt>ticket</dt><dd class="none" data-p="ticket">–</dd>
+      </dl>
+      <div class="graph" aria-label="LangGraph nodes"><span data-g="0">START</span><em>→</em><span data-g="1">extract_filters</span><em>→</em><span data-g="2">find_error</span><em>→</em><span data-g="3">open_ticket</span><em>→</em><span data-g="4">END</span></div>
+    </div>
+  </div>
+</div>
+<p class="foot">Sample id and ticket number are illustrative. Unset fields stay <code>None</code>; <code>TicketPipeline</code> resolves them to defaults from <code>.env</code> (local connector, in-memory store).</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>What a fluent interface is</h2>
+<p class="sub">Martin Fowler and Eric Evans named the style in 2005: an API whose calls read like a sentence because each method returns an object you can keep calling. A <em>fluent builder</em> is the most common use of it, collecting settings step by step and producing the finished object at the end.</p>
+<div class="pair">
+  <div><p class="lbl">Without chaining <i>Python</i></p><pre data-lang="py" id="c-plain"></pre></div>
+  <div><p class="lbl">Fluent builder <i>Python · langpoem</i></p><pre data-lang="py" id="c-fluent"></pre></div>
+</div>
+<div class="grid4">
+  <div><span class="no">1</span><h3>Return self</h3><p>Every configuring method ends in <code>return self</code> (<code>return this</code> in Java, C#, Dart, JS). That single line is what makes chaining possible.</p></div>
+  <div><span class="no">2</span><h3>Builder state</h3><p>The builder holds half-finished settings in private fields (<code>_llm</code>, <code>_text</code> …). Order mostly doesn't matter; the last write wins.</p></div>
+  <div><span class="no">3</span><h3>Terminal method</h3><p><code>build()</code> ends the chain and returns a different type, the product. Validation and defaults belong here, so a half-configured object never escapes.</p></div>
+  <div><span class="no">4</span><h3>Domain words</h3><p>Method names come from the problem (<code>llm</code>, <code>connector</code>, <code>text</code>), not from setters. That is the step from "chaining" to a small language.</p></div>
+</div>
+<h3 style="margin-top:30px">You already use fluent APIs</h3>
+<div class="trio" style="margin-top:10px">
+  <div><p class="lbl">Java <i>StringBuilder, Stream</i></p><pre data-lang="java" id="c-java"></pre></div>
+  <div><p class="lbl">C# <i>LINQ, ASP.NET</i></p><pre data-lang="cs" id="c-cs"></pre></div>
+  <div><p class="lbl">Dart <i>cascade ..</i></p><pre data-lang="dart" id="c-dart"></pre></div>
+</div>
+<p class="note">Dart's cascade operator <code>..</code> chains calls on the same object even when the methods don't return it, so fluency is built into the language.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>From a builder to an internal DSL, in five steps</h2>
+<p class="sub">A DSL (domain-specific language) is a small language for one problem. An <em>internal</em> DSL lives inside a host language and borrows its syntax; a fluent builder is the classic way to make one. Here is how langpoem's builder is put together, and what you would add next.</p>
+<ol class="steps">
+<li><div><h3>Pick the vocabulary</h3><p>List the nouns and verbs of the domain. For an error-to-ticket agent they are: the model, where logs come from, where tickets go, the question, and an optional operation id. Each becomes one method.</p></div><pre data-lang="py" id="d1"></pre></li>
+<li><div><h3>Hold state, return self</h3><p>Each method writes one field and returns the builder. No work happens yet; the chain only describes what you want.</p></div><pre data-lang="py" id="d2"></pre></li>
+<li><div><h3>Close with a terminal method</h3><p><code>build()</code> turns the description into a product of a different type. Because <code>TicketPipeline</code> has no <code>.llm()</code>, the type itself stops you from configuring after building.</p></div><pre data-lang="py" id="d3"></pre></li>
+<li><div><h3>Hand execution to an engine</h3><p>The DSL describes; LangGraph executes. <code>run()</code> invokes a compiled <code>StateGraph</code> whose nodes and edges are declared once at import time.</p></div><pre data-lang="py" id="d4"></pre></li>
+<li><div><h3>Harden and sweeten</h3><p>Validate in <code>build()</code>, offer a one-call shortcut for the common case, and in typed languages consider a <em>staged builder</em> (each step returns a different interface) so the compiler enforces order. langpoem has the shortcut; validation is a natural next step.</p></div><pre data-lang="py" id="d5"></pre></li>
+</ol>
+<div class="ie">
+  <div><h3>Internal DSL</h3><p>Hosted in a general language, uses its syntax, gets its IDE, types and debugger for free.</p><div class="chips"><span>langpoem builder</span><span>LINQ</span><span>Java Streams</span><span>Kotlin HTML builders</span><span>Flutter widget tree</span><span>JSX</span></div></div>
+  <div><h3>External DSL</h3><p>Has its own grammar and needs a parser. langpoem already speaks two of them: KQL in real mode and regex in the gatekeeper.</p><div class="chips"><span>KQL</span><span>SQL</span><span>regex</span><span>Makefile</span><span>CSS</span><span>GraphQL</span></div></div>
+</div>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>Imperative vs declarative: how vs what</h2>
+<p class="sub"><b>Imperative</b> code lists the steps: loop here, check this, update that variable. <b>Declarative</b> code describes the result you want and lets an engine (a query planner, a stream library, a UI framework) choose the steps. The task below is the same in both: count the exceptions in a batch of log rows.</p>
+<div class="ctrl" style="margin-top:0">
+  <button id="r-imp" aria-pressed="true">Run imperative</button>
+  <button id="r-dec">Run declarative</button>
+</div>
+<div class="rows" id="rows"><span id="ptr">▼ i = 0</span></div>
+<div class="acc"><div><b>count</b><span id="acc-c">0</span></div><div><b>style</b><span id="acc-s">imperative</span></div></div>
+<div class="pipe-stages" id="stages"><span>rows</span><span>.filter(isException)</span><span>.count()</span></div>
+<div class="trio">
+  <div><p class="lbl">Java <i>imperative loop</i></p><pre data-lang="java" id="q-imp"></pre></div>
+  <div><p class="lbl">Java Streams <i>declarative</i></p><pre data-lang="java" id="q-stream"></pre></div>
+  <div><p class="lbl">C# LINQ / KQL <i>declarative</i></p><pre data-lang="cs" id="q-linq"></pre></div>
+</div>
+<p class="note">Same answer, different responsibility: in the loop you own the counter and the order; in the stream, LINQ or KQL version the library owns them, and can even run them in parallel (<code>parallelStream()</code>) or push them to a server (KQL).</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>The same split in UI code</h2>
+<p class="sub">Classic Java Swing and C# WinForms are imperative: you keep references to widgets and change them by hand when data changes. Flutter and React are declarative: you write <code>UI = f(state)</code>, change the state, and the framework rebuilds and diffs the tree. Press the buttons and watch which lines run.</p>
+<div class="ui">
+  <div>
+    <p class="lbl">Imperative UI <i>Java Swing</i></p>
+    <div class="screen"><div><small>Errors today</small><span class="val" id="v-imp">0</span></div><button id="b-imp">+ error</button></div>
+    <pre data-lang="java" id="u-imp"></pre>
+    <div class="log" id="l-imp" aria-live="polite"></div>
+  </div>
+  <div>
+    <p class="lbl">Declarative UI <i>Flutter (Dart)</i></p>
+    <div class="screen"><div><small>Errors today</small><span class="val" id="v-dec">0</span></div><button id="b-dec">+ error</button></div>
+    <pre data-lang="dart" id="u-dec"></pre>
+    <div class="log" id="l-dec" aria-live="polite"></div>
+  </div>
+</div>
+<div class="pair" style="margin-top:22px">
+  <div><p class="lbl">React <i>JSX, same idea as Flutter</i></p><pre data-lang="js" id="u-react"></pre></div>
+  <div><p class="lbl">C# WinForms <i>imperative, like Swing</i></p><pre data-lang="cs" id="u-wf"></pre></div>
+</div>
+<p class="note">The red counter rule shows the difference best. Imperatively you must remember to update the colour in every place the count changes; declaratively the colour is derived from <code>count</code> inside <code>build</code>/<code>render</code>, so it cannot go out of sync.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2>Where the languages sit</h2>
+<p class="sub">Paradigm describes how code is usually written, not a hard property of the language. Java and C# are imperative, object-oriented languages at heart, while Flutter (Dart) and React (JavaScript) are declarative UI frameworks. Each side borrows from the other.</p>
+<div class="spec" id="spec">
+  <div class="pin" style="left:8%"><b>Java</b>loops, setters, Swing</div>
+  <div class="pin lo" style="left:17%"><b>C#</b>WinForms, classic .NET</div>
+  <div class="pin" style="left:36%"><b>Python</b>langpoem's code</div>
+  <div class="pin lo" style="left:47%"><b>LINQ · Streams</b>declarative islands</div>
+  <div class="pin" style="left:62%"><b>LangGraph</b>declared graph</div>
+  <div class="pin lo" style="left:74%"><b>Flutter · React</b>UI = f(state)</div>
+  <div class="pin" style="left:91%"><b>SQL · KQL · HTML</b>pure description</div>
+  <div class="bar"></div>
+  <div class="ends"><span>Imperative · how</span><span>Declarative · what</span></div>
+</div>
+<div class="tw" style="margin-top:24px"><table>
+<thead><tr><th>Stack</th><th>Mainstream style</th><th>Fair caveat</th></tr></thead>
+<tbody>
+<tr><td>Java</td><td>Imperative, object-oriented: classes, loops, mutable fields, Swing/JavaFX event handlers.</td><td>Streams (Java 8+) and records bring declarative, functional pipelines.</td></tr>
+<tr><td>C#</td><td>Imperative, object-oriented: WinForms and classic code-behind mutate controls directly.</td><td>LINQ is declarative querying inside C#; XAML (WPF, MAUI) and Blazor describe UI declaratively.</td></tr>
+<tr><td>Dart / Flutter</td><td>Declarative UI: a widget tree is rebuilt from state in <code>build()</code>.</td><td>Dart itself is a general imperative/OO language; event handlers and business logic are written imperatively.</td></tr>
+<tr><td>React</td><td>Declarative UI: components return JSX from props and state; React reconciles the DOM.</td><td>A JavaScript library, not a language; effects and handlers are imperative code.</td></tr>
+<tr><td>langpoem</td><td>Imperative Python inside each node.</td><td>The fluent chain and the LangGraph <code>StateGraph</code> are declarative: they describe the pipeline, and <code>invoke()</code> runs it.</td></tr>
+</tbody></table></div>
+<p class="foot">Takeaway: a fluent builder is a way to write declarative-looking code in an imperative language. You describe <em>what</em> agent you want; <code>build()</code> and <code>run()</code> decide <em>how</em>.</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches||!window.gsap;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const KW={
+ py:'def class return self None if not raise import from with for in and or is lambda True False',
+ java:'public private class return this new void int for if else var final static long import',
+ cs:'public private class return this new void int var from in where select if else using static',
+ dart:'class return this new void int final var if else extends override setState Widget',
+ js:'function return const let if else export default'};
+function hl(code,lang){
+ const kws=new Set(KW[lang].split(' '));
+ const cm=lang=='py'?'#':'//';
+ return code.split('\n').map(line=>{
+  let out='',i=0;
+  while(i<line.length){
+   if(line.startsWith(cm,i)){out+='<span class="c">'+esc(line.slice(i))+'</span>';break}
+   const ch=line[i];
+   if(ch=='"'||ch=="'"){let j=i+1;while(j<line.length&&line[j]!=ch)j++;out+='<span class="s">'+esc(line.slice(i,j+1))+'</span>';i=j+1;continue}
+   const m=/^[A-Za-z_]\w*/.exec(line.slice(i));
+   if(m){out+=kws.has(m[0])?'<span class="k">'+m[0]+'</span>':m[0];i+=m[0].length;continue}
+   const d=/^\d+/.exec(line.slice(i));
+   if(d){out+='<span class="n">'+d[0]+'</span>';i+=d[0].length;continue}
+   out+=esc(ch);i++}
+  return '<span class="ln">'+(out||' ')+'</span>'}).join('');
+}
+const C={
+'c-plain':`agent = AppinsightAgent()
+agent.set_llm(Ollama())
+agent.set_text("check operation b7e4…")
+pipeline = agent.build()
+pipeline.run()
+print(pipeline.ticket)`,
+'c-fluent':`pipeline = (
+    AppinsightAgent()
+    .llm(Ollama())
+    .text("check operation b7e4…")
+    .build()
+    .run()
+)
+print(pipeline.ticket)`,
+'c-java':`String s = new StringBuilder()
+    .append("ticket ")
+    .append(42)
+    .toString();
+
+List<String> ids = logs.stream()
+    .filter(l -> l.isError())
+    .map(Log::opId)
+    .toList();`,
+'c-cs':`var ids = logs
+    .Where(l => l.IsError)
+    .Select(l => l.OpId)
+    .ToList();
+
+builder.Services
+    .AddControllers();`,
+'c-dart':`final buf = StringBuffer()
+  ..write('ticket ')
+  ..write(42);
+
+final paint = Paint()
+  ..color = Colors.red
+  ..strokeWidth = 2;`,
+d1:`class AppinsightAgent:
+    def llm(self, llm): ...
+    def connector(self, connector): ...
+    def store(self, store): ...
+    def text(self, text): ...
+    def operation_id(self, operation_id): ...`,
+d2:`def __init__(self):
+    self._llm = None
+    self._text = None   # ...
+
+def llm(self, llm):
+    self._llm = llm
+    return self          # the whole trick`,
+d3:`def build(self):
+    return TicketPipeline(
+        llm=self._llm,
+        connector=self._connector,
+        text=self._text,
+        store=self._store,
+        operation_id=self._operation_id,
+    )`,
+d4:`graph = StateGraph(TicketState)
+graph.add_node("extract_filters", ...)
+graph.add_node("find_error", ...)
+graph.add_node("open_ticket", ...)
+graph.add_edge(START, "extract_filters")
+graph.add_edge("extract_filters", "find_error")
+graph.add_edge("find_error", "open_ticket")
+TICKET_GRAPH = graph.compile()
+
+def run(self):
+    result = TICKET_GRAPH.invoke({...})
+    self.ticket = result.get("ticket")
+    return self`,
+d5:`# shortcut that already exists in langpoem
+def run(text, llm=None, connector=None, ...):
+    return (AppinsightAgent().llm(llm)
+            .connector(connector).text(text)
+            .build().run())
+
+# a possible next step: validate in build()
+def build(self):
+    if not self._text:
+        raise ValueError("text() is required")
+    ...`,
+'q-imp':`int count = 0;
+for (Log row : rows) {
+    if (row.isException()) {
+        count++;
+    }
+}
+return count;`,
+'q-stream':`return rows.stream()
+    .filter(Log::isException)
+    .count();`,
+'q-linq':`// C#
+return rows.Count(r => r.IsException);
+
+// KQL (what langpoem sends in real mode)
+exceptions
+| where operation_Id == "b7e4…"
+| count`,
+'u-imp':`JLabel label = new JLabel("0");
+int count = 0;
+
+button.addActionListener(e -> {
+    count++;
+    label.setText(String.valueOf(count));
+    if (count > 3) {
+        label.setForeground(Color.RED);
+    }
+});`,
+'u-dec':`class ErrorsState extends State<Errors> {
+  int count = 0;
+
+  Widget build(BuildContext context) =>
+    Row(children: [
+      Text('$count', style: TextStyle(
+        color: count > 3 ? Colors.red : null)),
+      TextButton(
+        onPressed: () => setState(() => count++),
+        child: Text('+ error')),
+    ]);
+}`,
+'u-react':`function Errors() {
+  const [count, setCount] = useState(0);
+  return (
+    <div>
+      <span style={{color: count > 3 ? "red" : ""}}>
+        {count}
+      </span>
+      <button onClick={() => setCount(count + 1)}>
+        + error
+      </button>
+    </div>
+  );
+}`,
+'u-wf':`var label = new Label { Text = "0" };
+int count = 0;
+
+button.Click += (s, e) => {
+    count++;
+    label.Text = count.ToString();
+    if (count > 3) label.ForeColor = Color.Red;
+};`};
+document.querySelectorAll('pre[data-lang]').forEach(p=>{p.innerHTML=hl(C[p.id],p.dataset.lang)});
+
+/* ---------- hero: the chain fills the builder ---------- */
+const calls=[...document.querySelectorAll('#chain .call')];
+const F=k=>document.querySelector('#bld dd[data-f="'+k+'"]');
+const P=k=>document.querySelector('#pipe dd[data-p="'+k+'"]');
+const gn=[...document.querySelectorAll('.graph span')];
+function setDD(el,v){el.textContent=v;el.classList.toggle('none',v=='None'||v=='–')}
+const steps=[
+ {c:1,cap:'<b>AppinsightAgent()</b> creates an empty builder. Every field starts as <b>None</b>.'},
+ {c:2,f:{llm:'Ollama(model="llama3.2")'},cap:'<b>.llm(Ollama())</b> stores the model in <b>_llm</b> and returns <b>self</b>, the same builder, so the next call can follow.'},
+ {c:3,f:{text:'"…operation ID b7e4c1a0-…?"'},cap:'<b>.text(…)</b> stores the question. Still no LLM call, no log query: the chain only describes the job.'},
+ {c:4,p:{llm:'Ollama(…)',connector:'local (default)'},pipe:1,cap:'<b>.build()</b> is the terminal step. It returns a new type, <b>TicketPipeline</b>, filling the gaps with defaults (local connector, new store).'},
+ {c:5,g:1,p:{filters:'{operation_id: "b7e4c1a0-…"}'},cap:'<b>.run()</b> invokes the compiled LangGraph. <b>extract_filters</b> asks Ollama to pull the id and time range out of the text.'},
+ {c:5,g:2,cap:'<b>find_error</b> asks the connector for the first matching exception.'},
+ {c:5,g:3,p:{ticket:'Ticket #1 · SqlTimeoutException'},cap:'<b>open_ticket</b> writes the ticket. <b>run()</b> returns <b>self</b> again, so you read <b>pipeline.ticket</b> straight from the chain\'s result.'},
+ {c:6,g:4,cap:'Five lines, one expression. Read it out loud: "an App Insights agent, with this LLM, for this text, built and run."'}];
+let si=-1,auto=true,timer=null;
+function render(n){
+ setDD(F('llm'),'None');setDD(F('text'),'None');['llm','connector','filters','ticket'].forEach(k=>setDD(P(k),'–'));
+ document.querySelectorAll('.obj dd').forEach(d=>d.classList.remove('flash'));
+ gn.forEach(g=>g.classList.remove('lit'));
+ let pipe=0,g=-1,c=0;
+ for(let i=0;i<=n;i++){const s=steps[i];c=s.c;if(s.f)for(const k in s.f)setDD(F(k),s.f[k]);if(s.p)for(const k in s.p)setDD(P(k),s.p[k]);if(s.pipe)pipe=1;if(s.g!=null)g=s.g}
+ calls.forEach((el,i)=>{el.classList.toggle('seen',i<=c||(c>=1&&i==0));el.classList.toggle('now',i==c)});
+ for(let i=0;i<=g;i++)gn[i].classList.add('lit');
+ if(g>=0&&g<4)gn[g].classList.add('lit');
+ const s=steps[n];
+ $('cap').innerHTML=s.cap;$('h-ct').textContent='Step '+(n+1)+' of '+steps.length;
+ if(reduce){$('pipe').style.opacity=pipe?1:.25;return}
+ gsap.to('#pipe',{opacity:pipe?1:.25,duration:.4});
+ const changed=[...(s.f?Object.keys(s.f).map(F):[]),...(s.p?Object.keys(s.p).map(P):[])];
+ changed.forEach(d=>{d.classList.add('flash');gsap.fromTo(d,{x:-10,opacity:0},{x:0,opacity:1,duration:.45,ease:'power2.out'})});
+ const ret=calls[s.c].querySelector('.ret');
+ if(ret)gsap.fromTo(ret,{opacity:0,x:-8},{opacity:1,x:0,duration:.4,delay:.15});
+ gsap.fromTo(calls[s.c],{x:-6},{x:0,duration:.35,ease:'power2.out'});
+ if(s.g!=null)gsap.fromTo(gn[s.g],{scale:.85},{scale:1,duration:.4,ease:'back.out(3)'});
+}
+function go(n){si=Math.max(0,Math.min(steps.length-1,n));render(si)}
+function tick(){if(si<steps.length-1){go(si+1);timer=setTimeout(tick,2600)}else{auto=false;$('h-play').textContent='Play'}}
+function stop(){auto=false;clearTimeout(timer);$('h-play').textContent='Play'}
+$('h-play').onclick=()=>{if(auto)stop();else{auto=true;$('h-play').textContent='Pause';if(si>=steps.length-1)si=-1;tick()}};
+$('h-next').onclick=()=>{stop();go(si+1)};
+$('h-prev').onclick=()=>{stop();go(si-1)};
+$('h-re').onclick=()=>{stop();auto=true;$('h-play').textContent='Pause';si=-1;tick()};
+if(reduce){auto=false;$('h-play').textContent='Play';go(steps.length-1)}else tick();
+
+/* ---------- rows: imperative vs declarative ---------- */
+const data=[['GET /cart','200'],['POST /checkout','Exception'],['GET /items','200'],['POST /pay','Exception'],['GET /user','200'],['POST /checkout','Exception'],['GET /health','200'],['PUT /cart','200']];
+const rowsEl=$('rows');
+data.forEach(([a,b])=>{const d=document.createElement('div');d.className='r'+(b=='Exception'?' err':'');d.innerHTML=a+'<small>'+b+'</small>';rowsEl.appendChild(d)});
+const R=[...rowsEl.querySelectorAll('.r')],ptr=$('ptr'),stg=[...$('stages').children];
+let rtl=null;
+const impLines=[...$('q-imp').querySelectorAll('.ln')],strLines=[...$('q-stream').querySelectorAll('.ln')];
+function clearRows(){if(rtl)rtl.kill();R.forEach(r=>{r.classList.remove('pass');if(window.gsap)gsap.set(r,{opacity:1,y:0})});stg.forEach(s=>s.classList.remove('lit'));[...impLines,...strLines].forEach(l=>l.classList.remove('on'));$('acc-c').textContent='0'}
+function lineOn(list,i){list.forEach((l,j)=>l.classList.toggle('on',j==i))}
+function runImp(){
+ clearRows();$('acc-s').textContent='imperative · you drive the loop';ptr.style.display='';
+ if(reduce){$('acc-c').textContent='3';R.forEach(r=>r.classList.contains('err')&&r.classList.add('pass'));return}
+ let n=0;rtl=gsap.timeline();
+ rtl.call(()=>lineOn(impLines,0));
+ R.forEach((r,i)=>{
+  rtl.to(ptr,{x:r.offsetLeft+8,y:r.offsetTop-26,duration:.3,onStart:()=>{ptr.textContent='▼ i = '+i;lineOn(impLines,1)}});
+  rtl.call(()=>lineOn(impLines,2)).to({},{duration:.25});
+  if(r.classList.contains('err'))rtl.call(()=>{n++;$('acc-c').textContent=n;r.classList.add('pass');lineOn(impLines,3)}).fromTo(r,{y:-6},{y:0,duration:.3,ease:'bounce.out'});
+ });
+ rtl.call(()=>lineOn(impLines,6));
+}
+function runDec(){
+ clearRows();$('acc-s').textContent='declarative · the library drives';ptr.style.display='none';
+ if(reduce){$('acc-c').textContent='3';R.forEach(r=>r.classList.contains('err')&&r.classList.add('pass'));stg.forEach(s=>s.classList.add('lit'));return}
+ rtl=gsap.timeline();
+ rtl.call(()=>{stg[0].classList.add('lit');lineOn(strLines,0)}).to({},{duration:.4});
+ rtl.call(()=>{stg[1].classList.add('lit');lineOn(strLines,1)});
+ const ok=R.filter(r=>r.classList.contains('err')),no=R.filter(r=>!r.classList.contains('err'));
+ rtl.to(no,{opacity:.2,y:8,duration:.5,stagger:.04}).call(()=>ok.forEach(r=>r.classList.add('pass')),null,'<');
+ rtl.call(()=>{stg[2].classList.add('lit');lineOn(strLines,2)}).to({},{duration:.2});
+ rtl.call(()=>{$('acc-c').textContent='3'});
+ rtl.fromTo('#acc-c',{scale:1.6},{scale:1,duration:.4,ease:'back.out(3)'});
+}
+function pick(b){['r-imp','r-dec'].forEach(x=>$(x).setAttribute('aria-pressed',x==b))}
+$('r-imp').onclick=()=>{pick('r-imp');runImp()};
+$('r-dec').onclick=()=>{pick('r-dec');runDec()};
+
+/* ---------- ui demo ---------- */
+let ci=0,cd=0;
+const uiImp=[...$('u-imp').querySelectorAll('.ln')],uiDec=[...$('u-dec').querySelectorAll('.ln')];
+function seq(lines,idx,logEl,msgs,done){
+ lines.forEach(l=>l.classList.remove('on'));logEl.innerHTML='';
+ if(reduce){idx.forEach(i=>lines[i].classList.add('on'));logEl.innerHTML=msgs.map(m=>'<span>'+m+'</span>').join('');done();return}
+ const t=gsap.timeline();
+ idx.forEach((i,k)=>{t.call(()=>{lines.forEach(l=>l.classList.remove('on'));lines[i].classList.add('on');logEl.innerHTML=msgs.slice(0,k+1).map((m,j)=>'<span'+(j==k?' class="now"':'')+'>'+m+'</span>').join('');if(k==idx.length-1)done()}).to({},{duration:.55})});
+}
+$('b-imp').onclick=()=>{ci++;const v=$('v-imp');
+ const hot=ci>3,idx=hot?[4,5,6,7]:[4,5],msgs=['count++  (you change the data)','label.setText(…)  (you change the widget)'];
+ if(hot)msgs.push('if (count > 3) …','label.setForeground(RED)  (you change it again)');
+ seq(uiImp,idx,$('l-imp'),msgs,()=>{});
+ setTimeout(()=>{v.textContent=ci},reduce?0:600);
+ setTimeout(()=>{v.classList.toggle('hot',hot)},reduce?0:(hot?1800:600));
+};
+$('b-dec').onclick=()=>{cd++;const v=$('v-dec');
+ seq(uiDec,[8,3,5,6],$('l-dec'),['setState(() => count++)  (you change only state)','build() runs again','Text(\'$count\') gets the new value','colour derived from count'],()=>{v.textContent=cd;v.classList.toggle('hot',cd>3);if(!reduce)gsap.fromTo(v,{scale:1.3},{scale:1,duration:.35})});
+};
+
+/* ---------- scroll reveals ---------- */
+if(!reduce&&window.ScrollTrigger){
+ gsap.registerPlugin(ScrollTrigger);
+ gsap.utils.toArray('.grid4 > div, ol.steps > li, .ie > div').forEach(el=>gsap.from(el,{y:24,opacity:0,duration:.6,ease:'power2.out',scrollTrigger:{trigger:el,start:'top 88%'}}));
+ gsap.from('#spec .pin',{y:-20,opacity:0,stagger:.12,duration:.5,ease:'back.out(2)',scrollTrigger:{trigger:'#spec',start:'top 80%'}});
+ gsap.from('#spec .bar',{scaleX:0,transformOrigin:'left',duration:1,ease:'power2.inOut',scrollTrigger:{trigger:'#spec',start:'top 80%'}});
+ ScrollTrigger.create({trigger:'#rows',start:'top 75%',once:true,onEnter:runImp});
+}else runImp();
+}
+</script>
+</body>
+</html>

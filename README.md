@@ -100,8 +100,9 @@ langpoem/
 │       ├── connector.py          # Application Insights connector (KQL over REST, or local filtering)
 │       ├── dummy_logs.py         # sample exception telemetry used when APPINSIGHT_LOCAL=true
 │       └── ticket_store.py       # in-memory ticket store
-├── Makefile                  # setup / run / serve / example / mcp-config (macOS, Linux)
-├── setup.bat, run.bat, serve.bat   # the same on Windows
+├── scripts/install_mcp.py    # registers the MCP server with Claude Desktop / Claude Code
+├── Makefile                  # setup / run / serve / example / mcp-install / mcp-config (macOS, Linux)
+├── setup.bat, run.bat, serve.bat, mcp-install.bat   # the same on Windows
 └── requirements.txt
 ```
 
@@ -210,6 +211,21 @@ In Postman: `POST http://127.0.0.1:8000/run`, Body → raw → JSON, with the bo
 | `POST /run` | `200` with `filters`, `log_entry` and `ticket`; `404` when the text is not a `?operationid:` command or no log entry matches; `400` for an invalid id; `500` if the agent fails (e.g. Ollama is down) |
 | `GET /tickets` | Tickets opened since the server started |
 | `GET /health` | Server status and whether Ollama is reachable (`503` if not) |
+
+#### Automatic setup (Claude Desktop + Claude Code)
+
+```bash
+make mcp-install      # Windows: mcp-install.bat
+```
+
+`scripts/install_mcp.py` does the manual steps below for you:
+
+- **Claude Desktop:** finds `claude_desktop_config.json` (macOS, Windows or Linux), backs it up, and adds or updates only the `mcpServers.langpoem` entry with the full `npx` path of your machine. Every other key is kept.
+- **Claude Code:** if the `claude` CLI is installed and `langpoem` is not registered yet, runs `claude mcp add --scope user --transport http langpoem http://127.0.0.1:8000/mcp`.
+- It is idempotent: running it again changes nothing. A config that is not valid JSON is left untouched.
+- `make mcp-uninstall` (or `mcp-install.bat --remove`) removes the Claude Desktop entry again.
+
+Then quit Claude Desktop completely and reopen it, and keep `make serve` running. The two sections below are the manual equivalent.
 
 #### Claude Code
 

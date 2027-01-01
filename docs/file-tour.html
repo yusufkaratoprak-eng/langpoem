@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Langpoem file tour</title>
+<meta name="claude:search" content="An animated walk through the langpoem repository's file tree. The tree builds folder by folder, then a sample request moves file by file from server.py through service.py, the LangGraph agent, connector and dummy logs to the ticket store, while a side panel shows the data at each step. Below are a seven-step usage guide and a per-file code explanation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a code walkthrough for the repo's author
+   IDEA an editor's file explorer with a debugger stepping through it: tree on the left, watch panel on the right
+   PICTURE the real file tree, built folder by folder, with a red cursor travelling down a rail to each file the request touches
+   COLOUR white ground, ink #121212, slate #2e6f8e for folders, pale #e3ecf0 panels, red #e3120b for the live cursor; night #10191e
+   TYPE Source Serif 4 600 titles + Inter text + JetBrains Mono for the tree and data
+   LAYOUT title, message and controls across the top; tree and data panel side by side; step strip below. Phone stacks tree over panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef1);--mute:light-dark(#55606a,#9aa9b3);--pale:light-dark(#e3ecf0,#172630);--slate:light-dark(#2e6f8e,#6fb0cf);--red:light-dark(#e3120b,#ff5a4e);--rule:light-dark(#d4dde2,#26363f);--node:light-dark(#ffffff,#1b2c36);--hl:light-dark(#fde8e7,#3a1f1f);--str:light-dark(#2e6f8e,#7fc0de);--num:light-dark(#9a3b00,#ffb37a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px;margin-bottom:14px}
+h1{font-family:"Source Serif 4",Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0;font-size:clamp(32px,4.4vw,46px);max-width:24ch}
+.lede{max-width:70ch;color:var(--mute);margin:12px 0 0}
+code{font-family:"JetBrains Mono",monospace;font-size:.88em;overflow-wrap:anywhere}
+.msg{margin:20px 0 14px;background:var(--pale);border-radius:6px;padding:10px 14px}
+.msg b{display:block;font-size:13px;font-weight:500;color:var(--mute)}
+.msg span{font:500 15px "JetBrains Mono",monospace;overflow-wrap:anywhere}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctrl button{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border:1px solid var(--rule);background:var(--node);color:var(--ink);border-radius:6px;cursor:pointer}
+.ctrl button:hover{border-color:var(--slate)}
+.ctrl button:focus-visible,.strip button:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.ctrl button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ctrl .sp{flex:1}
+.ctrl .ct{font-size:14px;color:var(--mute);white-space:nowrap}
+.main{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(16px,2.5vw,32px);margin-top:18px;border-top:2px solid var(--ink);padding-top:18px}
+.tree{position:relative;font:14px/1 "JetBrains Mono",monospace;padding-left:26px}
+.rail{position:absolute;left:8px;top:0;bottom:0;width:2px;background:var(--rule)}
+.cur{position:absolute;left:3px;top:0;width:12px;height:12px;border-radius:50%;background:var(--red);opacity:0;box-shadow:0 0 0 5px color-mix(in srgb,var(--red) 22%,transparent)}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:7px 8px;border-radius:4px;transition:background .2s}
+.row .n{white-space:pre;color:var(--ink)}
+.row .n i{font-style:normal;color:var(--rule)}
+.row.dir .n{color:var(--slate);font-weight:600}
+.row .r{font:13px/1.35 Inter,sans-serif;color:var(--mute)}
+.row.dim .n{color:var(--mute)}
+.row.on{background:var(--hl)}
+.row.on .n{color:var(--red);font-weight:600}
+.row.seen .n::after{content:" •";color:var(--red)}
+.panel{background:var(--pale);border-radius:8px;padding:18px clamp(14px,2vw,22px);align-self:start;position:sticky;top:12px}
+.panel .f{font:600 14px "JetBrains Mono",monospace;color:var(--red);overflow-wrap:anywhere}
+.panel h2{font:600 22px/1.2 "Source Serif 4",Georgia,serif;margin:6px 0 8px;letter-spacing:-.01em}
+.panel p{margin:0 0 12px}
+pre{margin:0;background:var(--node);border:1px solid var(--rule);border-radius:6px;padding:12px 14px;overflow-x:auto;font:13.5px/1.6 "JetBrains Mono",monospace;min-height:150px}
+pre .k{color:var(--ink);font-weight:600}pre .s{color:var(--str)}pre .u{color:var(--num)}pre .c{color:var(--mute)}
+.panel .note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:22px;padding:0;list-style:none}
+.strip button{font:500 13px "JetBrains Mono",monospace;min-height:44px;padding:6px 10px;border:1px solid var(--rule);background:var(--bg);color:var(--mute);border-radius:6px;cursor:pointer}
+.strip button.done{color:var(--ink)}
+.strip button.now{border-color:var(--red);color:var(--red);background:var(--hl)}
+.foot{font-size:13px;color:var(--mute);margin-top:16px}
+.alt{background:var(--pale)}
+h2.sec{font:600 clamp(24px,2.6vw,32px)/1.1 "Source Serif 4",Georgia,serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 20px;max-width:70ch}
+.path{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font:14px "JetBrains Mono",monospace;margin:0 0 4px}
+.path span{background:var(--node);border:1px solid var(--rule);border-radius:4px;padding:4px 8px}
+.path em{font-style:normal;color:var(--red)}
+.guide{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule)}
+.guide li{background:var(--bg);padding:16px 18px;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:0 10px}
+.guide .no{font:600 26px/1 "Source Serif 4",Georgia,serif;color:var(--red)}
+.guide h3{font:600 17px Inter,sans-serif;margin:2px 0 6px}
+.guide p{margin:0;font-size:15px}
+.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px 40px}
+.fi{border-top:1px solid var(--rule);padding-top:12px}
+.fi h3{font:500 15px "JetBrains Mono",monospace;color:var(--slate);margin:0 0 6px;overflow-wrap:anywhere}
+.fi p,.fi ol{margin:0;font-size:15px}
+.fi ol{padding-left:20px}
+.fi li{margin:3px 0}
+.mk{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:24px 0 0;padding-top:14px;border-top:2px solid var(--ink)}
+.mk dt{font:500 14px "JetBrains Mono",monospace;color:var(--slate)}
+.mk dd{margin:0;font-size:15px}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}.panel{position:static}.row{grid-template-columns:minmax(0,1fr)}.row .r{padding-left:2ch}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+<span class="tab">langpoem</span>
+<h1>Follow one request through the repository, file by file</h1>
+<p class="lede">The tree is the real layout of the repo. A sample message enters at <code>server.py</code>, passes the gate in <code>service.py</code>, runs through the three LangGraph nodes and ends as a ticket. The panel shows the data each file holds at that moment.</p>
+<div class="msg"><b id="srcl">Message sent to run_agent(text)</b><span id="msgt"></span></div>
+<div class="ctrl">
+  <button id="s-ok" data-s="ok">Valid request → ticket</button>
+  <button id="s-nf" data-s="nf">Not a command → 404</button>
+  <span class="sp"></span>
+  <button id="prev" aria-label="Previous step">← Back</button>
+  <button id="play">Pause</button>
+  <button id="next" aria-label="Next step">Next →</button>
+  <span class="ct" id="ct"></span>
+</div>
+
+<div class="main">
+  <div class="tree" id="tree"><div class="rail"></div><div class="cur" id="cur"></div></div>
+  <aside class="panel" aria-live="polite">
+    <div class="f" id="pf"></div>
+    <h2 id="ph"></h2>
+    <p id="pp"></p>
+    <pre id="pd"></pre>
+    <p class="note">All ids, timestamps and log rows are sample data.</p>
+  </aside>
+</div>
+<ol class="strip" id="strip"></ol>
+<p class="foot">Folders build in first, then the cursor walks the request. A red dot marks every file the request has touched.</p>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2 class="sec">What langpoem does</h2>
+<p class="sub">langpoem is a thin fluent-builder layer on LangGraph. It takes a short error question, lets a local LLM (Ollama) pull the filters out of it, finds the error in Application Insights or in sample logs, and opens a ticket. Settings come from <code>.env</code>, which <code>make setup</code> creates.</p>
+<div class="path" aria-label="Request path"><span>?operationid: …, question</span><em>→</em><span>server.py</span><em>→</em><span>service.py · trigger check</span><em>→</em><span>appinsight_agent.py · filters → error → ticket</span><em>→</em><span>JSON result</span></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2 class="sec">Seven steps from clone to first ticket</h2>
+<p class="sub">Setup runs once. After that, keep <code>make serve</code> open and call the agent from Claude Desktop, Claude Code or Postman.</p>
+<ol class="guide">
+<li><span class="no">1</span><div><h3>Run setup</h3><p><code>cd ~/Documents/GitHub/langpoem &amp;&amp; make setup</code> checks Python, packages, <code>.env</code>, the Ollama model and Node.js, and installs only what is missing.</p></div></li>
+<li><span class="no">2</span><div><h3>Quick run in the console</h3><p><code>make run</code> runs the agent once and shows the result in the terminal dashboard, then exits. No server or port needed. <code>make example</code> runs <code>examples/log_agent.py</code>.</p></div></li>
+<li><span class="no">3</span><div><h3>Start the server</h3><p><code>make serve</code> and keep the terminal open. MCP: <code>http://127.0.0.1:8000/mcp</code>, REST: <code>POST http://127.0.0.1:8000/run</code>. On "address already in use" it is already running; to restart, run <code>lsof -ti :8000 | xargs kill</code> first.</p></div></li>
+<li><span class="no">4</span><div><h3>Connect Claude Desktop</h3><p>Already configured on this Mac: quit Desktop with Cmd+Q and reopen, and langpoem appears in the tools list. On another machine, paste the output of <code>make mcp-config</code> into Settings › Desktop app › Edit config.</p></div></li>
+<li><span class="no">5</span><div><h3>Connect Claude Code</h3><p>Run once: <code>claude mcp add --scope user --transport http langpoem http://127.0.0.1:8000/mcp</code>. Verify with <code>claude mcp list</code>.</p></div></li>
+<li><span class="no">6</span><div><h3>Call the agent</h3><p>Start the message exactly with <code>?operationid: &lt;id&gt;, &lt;question&gt;</code>, for example <code>?operationid: 6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f, tell me the error</code>. Any other format returns 404.</p></div></li>
+<li><span class="no">7</span><div><h3>Try it from Postman</h3><p><code>POST http://127.0.0.1:8000/run</code> with raw JSON body <code>{"text": "?operationid: 6a3fd8b2-…, tell me the error"}</code>. <code>GET /tickets</code> lists tickets, <code>GET /health</code> shows status.</p></div></li>
+</ol>
+</div></section>
+
+<section class="band alt"><div class="wrap">
+<h2 class="sec">What each file does</h2>
+<p class="sub">Three files carry the request; the rest configure, store or display.</p>
+<div class="files">
+<div class="fi"><h3>langpoem/server.py</h3><p>Opens two doors in one process: MCP (<code>/mcp</code>, <code>run_agent</code> tool) and REST (<code>POST /run</code>, <code>GET /tickets</code>, <code>GET /health</code>). Runs each request in its own thread and maps errors to HTTP codes: 404 for no record or not a command, 400 for an invalid id, 500 when Ollama is down.</p></div>
+<div class="fi"><h3>langpoem/service.py</h3><p>The gatekeeper. Text that does not start with <code>?operationid:</code> gets 404 without reaching the agent. Splits out the id, checks it is safe, and keeps tickets in one shared store.</p></div>
+<div class="fi"><h3>agents/appinsight_agent.py</h3><p>The brain: a three-node LangGraph flow.</p><ol><li><code>extract_filters</code> asks Ollama for the id, track id and time range; corrects the model if it invents values and falls back to a regex for the id.</li><li><code>find_error</code> gets the first matching log row from the connector, otherwise 404.</li><li><code>open_ticket</code> builds a ticket from that row.</li></ol><p>Also home to the fluent builder: <code>.llm().text().build().run()</code>.</p></div>
+<div class="fi"><h3>agents/connector.py</h3><p>In local mode filters the fake logs; in real mode builds a KQL query and calls the Application Insights API.</p></div>
+<div class="fi"><h3>agents/dummy_logs.py · ticket_store.py</h3><p>Three sample error records, and an in-memory ticket list that is cleared when the server stops.</p></div>
+<div class="fi"><h3>components.py</h3><p>Reads the Ollama settings from <code>.env</code> and provides <code>SQLiteMemory</code>.</p></div>
+<div class="fi"><h3>app.py + dashboard.py</h3><p>Console mode. Shows the result as tables in the terminal and is not bound by the trigger rule.</p></div>
+</div>
+<dl class="mk">
+<dt>make setup</dt><dd>Checks and installs prerequisites</dd>
+<dt>make run · example</dt><dd>Console mode, or the fluent builder example</dd>
+<dt>make serve</dt><dd>Starts the MCP + REST server</dd>
+<dt>make mcp-config</dt><dd>Prints the Claude Desktop JSON</dd>
+<dt>make clean</dt><dd>Cleans up</dd>
+</dl>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const ID='6a3fd8b2-9e21-4c3a-8f0d-1a2b3c4d5e6f';
+/* [key, depth, name, role, isDir, dim] */
+const T=[
+ ['root',0,'langpoem/','',1],
+ ['app',1,'app.py','Console entry: runs the pipeline, shows the dashboard'],
+ ['make',1,'Makefile','setup · run · example · serve · mcp-config · clean'],
+ ['bat',1,'setup.bat · run.bat · serve.bat','Windows equivalents of the make targets'],
+ ['req',1,'requirements.txt · README.md','Dependencies and docs',0,1],
+ ['env',1,'.env','Created by make setup: OLLAMA_MODEL, OLLAMA_BASE_URL',0,1],
+ ['docs',1,'docs/','Logo, dashboard sample',1],
+ ['ex',1,'examples/log_agent.py','Fluent builder example'],
+ ['pkg',1,'langpoem/','',1],
+ ['server',2,'server.py','MCP /mcp + REST /run, /tickets, /health'],
+ ['service',2,'service.py','Gatekeeper: COMMAND_PATTERN, SAFE_ID_PATTERN'],
+ ['comp',2,'components.py','Ollama config and SQLiteMemory'],
+ ['dash',2,'dashboard.py','rich terminal panel'],
+ ['agents',2,'agents/','',1],
+ ['agent',3,'appinsight_agent.py','extract_filters → find_error → open_ticket'],
+ ['conn',3,'connector.py','Application Insights connection'],
+ ['dummy',3,'dummy_logs.py','Local fake logs'],
+ ['store',3,'ticket_store.py','In-memory ticket store']];
+const prefix=d=>d?'<i>'+'│  '.repeat(d-1)+'├─ </i>':'';
+$('tree').insertAdjacentHTML('beforeend',T.map(([k,d,n,r,dir,dim])=>'<div class="row'+(dir?' dir':'')+(dim?' dim':'')+'" id="r-'+k+'" data-d="'+d+'"><span class="n">'+prefix(d)+n+'</span><span class="r">'+r+'</span></div>').join(''));
+const S={
+ ok:{msg:'?operationid: '+ID+', tell me the error',steps:[
+  ['server','server.py','MCP call arrives','Claude Desktop calls the run_agent tool through mcp-remote. The server hands the text to the service in a worker thread so the event loop stays free.',
+   {transport:'MCP · POST 127.0.0.1:8000/mcp',tool:'run_agent',arguments:{text:'?operationid: '+ID+', tell me the error'}}],
+  ['service','service.py','COMMAND_PATTERN matches','The message starts with ?operationid:, so the regex splits it into an id and a prompt. Anything else would stop here with a 404.',
+   {matched:true,id:ID,prompt:'tell me the error'}],
+  ['service','service.py','SAFE_ID_PATTERN passes','The id only holds letters, digits, dots, dashes and underscores, so it is safe to put into a KQL query.',
+   {pattern:'^[A-Za-z0-9._-]{1,128}$',id:ID,safe:true}],
+  ['comp','components.py','Ollama settings load','The agent is built with the model and URL read from .env.',
+   {OLLAMA_MODEL:'llama3.2',OLLAMA_BASE_URL:'http://localhost:11434',memory:'SQLiteMemory'}],
+  ['agent','appinsight_agent.py · extract_filters','Ollama returns QueryFilters','llama3.2 turns the prompt into JSON filters. A track id it invents is dropped; the id from ?operationid always wins.',
+   {operation_id:ID,track_id:null,start_time:null,end_time:null}],
+  ['conn','connector.py','APPINSIGHT_LOCAL=true','Local mode filters the fake logs in Python. With false, the same filters become KQL against the Application Insights REST API over 30 days.',
+   {APPINSIGHT_LOCAL:true,source:'dummy_logs.py',records:3,kql_if_false:'exceptions | where timestamp > ago(30d) | where operation_Id == "'+ID+'"'}],
+  ['dummy','dummy_logs.py','One of three records matches','dummy_logs.py holds three sample errors (TRK-1001 orders, TRK-1002 payments, TRK-1003 inventory). Only the orders record carries this operation id.',
+   {operation_Id:ID,operation_ParentId:'1f2e3d4c-5b6a-4798-8c9d-0a1b2c3d4e5f',timestamp:'2026-07-10 08:15:32 UTC',track_id:'TRK-1001',request:'POST /api/orders',problemId:'NullReferenceException at OrderService.Process',outerMessage:'Object reference not set to an instance of an object.',severityLevel:3,severity:'ERROR'}],
+  ['agent','appinsight_agent.py · find_error','Error goes into state','find_error stores the match in the graph state and moves to open_ticket. No match would have meant 404.',
+   {state:{filters:{operation_id:ID},error:'NullReferenceException at OrderService.Process',track_id:'TRK-1001',next:'open_ticket'}}],
+  ['store','ticket_store.py','Ticket #1 is created','open_ticket writes the ticket to the in-memory store, which numbers it. GET /tickets now lists it.',
+   {id:1,title:'NullReferenceException at OrderService.Process',status:'open',operation_id:ID,track_id:'TRK-1001',request:'POST /api/orders',severity:'ERROR (3)',time:'2026-07-10 08:15:32 UTC'}],
+  ['server','server.py','200 back to the client','The result returns to Claude Desktop as the tool output.',
+   {status:200,ticket:{id:1,title:'NullReferenceException at OrderService.Process',status:'open'}}]]},
+ nf:{msg:'what is the error rate today?',steps:[
+  ['server','server.py','REST call arrives','Postman posts free text to /run. The same service handles it as an MCP call would.',
+   {transport:'REST · POST 127.0.0.1:8000/run',body:{text:'what is the error rate today?'}}],
+  ['service','service.py','COMMAND_PATTERN fails','The message does not start with ?operationid:, so NotTriggeredError is raised. Ollama, the agent and the connector never run.',
+   {matched:false,error:'NotTriggeredError'}],
+  ['server','server.py','404 back to the client','The server maps NotTriggeredError to 404. No ticket is created.',
+   {status:404,detail:'Not a command: messages must start with ?operationid:'}]]}};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const hl=o=>esc(JSON.stringify(o,null,2)).replace(/(&quot;|")((?:\\.|[^"\\])*)"(\s*:)?/g,(m,q,b,c)=>c?'<span class="k">"'+b+'"</span>:':'<span class="s">"'+b+'"</span>').replace(/\b(true|false|null|-?\d+(?:\.\d+)?)\b(?![^<]*<\/span>)/g,'<span class="u">$1</span>');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches||!window.gsap;
+let sc='ok',i=0,timer=null,playing=!reduce;
+const rows=k=>$('r-'+k);
+function show(n,anim){
+ const st=S[sc].steps;i=Math.max(0,Math.min(n,st.length-1));
+ const [k,f,h,p,d]=st[i];
+ document.querySelectorAll('.row').forEach(r=>r.classList.remove('on','seen'));
+ st.slice(0,i).forEach(s=>rows(s[0]).classList.add('seen'));
+ const r=rows(k);r.classList.add('on');
+ const y=r.offsetTop+r.offsetHeight/2-6;
+ if(anim&&!reduce){gsap.to('#cur',{top:y,opacity:1,duration:.6,ease:'power2.inOut'})}else{$('cur').style.top=y+'px';$('cur').style.opacity=1}
+ $('pf').textContent=f;$('ph').textContent=h;$('pp').textContent=p;$('pd').innerHTML=hl(d);
+ if(anim&&!reduce){gsap.fromTo(['#ph','#pp','#pd'],{opacity:0,y:8},{opacity:1,y:0,duration:.4,stagger:.08,ease:'power2.out'})}
+ $('ct').textContent='Step '+(i+1)+' of '+st.length;
+ [...$('strip').children].forEach((li,j)=>{const b=li.firstChild;b.classList.toggle('done',j<i);b.classList.toggle('now',j==i)});
+ if(i<st.length-1&&!$('cur').dataset.mobile){/* keep the live row in view on phones */if(innerWidth<760)r.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'})}
+}
+function loop(){clearTimeout(timer);if(!playing)return;timer=setTimeout(()=>{const st=S[sc].steps;if(i<st.length-1){show(i+1,1);loop()}else{playing=false;$('play').textContent='Replay'}},2600)}
+function load(key){
+ sc=key;clearTimeout(timer);
+ document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==key));
+ $('msgt').textContent=S[key].msg;
+ $('srcl').textContent=key=='ok'?'Message sent to run_agent(text) from Claude Desktop':'Message sent to POST /run from Postman';
+ $('strip').innerHTML=S[key].steps.map((s,j)=>'<li><button data-i="'+j+'">'+(j+1)+' · '+esc(s[1].split(' · ')[0])+'</button></li>').join('');
+ playing=!reduce;$('play').textContent=playing?'Pause':'Play';
+ show(0,1);loop();
+}
+$('strip').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;playing=false;$('play').textContent='Play';clearTimeout(timer);show(+b.dataset.i,1)});
+$('prev').addEventListener('click',()=>{playing=false;$('play').textContent='Play';clearTimeout(timer);show(i-1,1)});
+$('next').addEventListener('click',()=>{playing=false;$('play').textContent='Play';clearTimeout(timer);show(i+1,1)});
+$('play').addEventListener('click',()=>{const st=S[sc].steps;if(!playing&&i>=st.length-1){load(sc);return}playing=!playing;$('play').textContent=playing?'Pause':'Play';if(playing)loop();else clearTimeout(timer)});
+document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>load(b.dataset.s)));
+addEventListener('resize',()=>show(i,0));
+if(reduce){load('ok')}else{
+ const tl=gsap.timeline({onComplete:()=>load('ok')});
+ [0,1,2,3].forEach(d=>tl.from('.row[data-d="'+d+'"]',{opacity:0,x:-14,duration:.35,stagger:.05,ease:'power2.out'},d?'-=.15':0));
+ $('msgt').textContent=S.ok.msg;
+}
+}
+</script>
+</body>
+</html>
